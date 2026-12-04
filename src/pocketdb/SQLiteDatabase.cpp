@@ -380,12 +380,22 @@ namespace PocketDb
     {
         m_connection_mutex.lock();
 
+        // Already in a transaction: do NOT release the mutex here — the caller's
+        // catch path (AbortTransaction) is responsible for cleaning that case up.
         if (!m_db || sqlite3_get_autocommit(m_db) == 0) return false;
+
         int res = sqlite3_exec(m_db, "BEGIN TRANSACTION", nullptr, nullptr, nullptr);
         if (res != SQLITE_OK)
+        {
             LogPrintf("%s: %d; Failed to begin the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+            // The begin failed and the connection mutex was taken above, so the
+            // mutex must be released here. (This also fixes a latent leak where a
+            // failed begin left the mutex locked forever.)
+            m_connection_mutex.unlock();
+            return false;
+        }
 
-        return res == SQLITE_OK;
+        return true;
     }
 
     bool SQLiteDatabase::CommitTransaction()
