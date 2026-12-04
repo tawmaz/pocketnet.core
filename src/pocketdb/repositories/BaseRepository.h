@@ -20,6 +20,77 @@ namespace PocketDb
     using namespace std;
     using namespace PocketHelpers;
 
+    // ----------------------------------------------------------------------------
+    // Nested outer-transaction support
+    //
+    // An outer caller (e.g. PocketServices::ChainPostProcessing::Index or the
+    // WebPostProcessor worker) opens a single outer transaction over many
+    // repository calls. Nested SqlTransaction calls then skip their own
+    // begin/commit/mutex and simply run their work, letting any exception
+    // propagate to the outer caller which owns the transaction and aborts it on
+    // failure (this also guarantees exactly one fsync per block/height).
+    //
+    // g_outer_tx_depth is thread-local: the PocketDb write-side is accessed from
+    // a small number of threads (chain connect, WebPostProcessor, the
+    // Pocketnet-RPC worker threads) and only the sync-path threads ever open an
+    // outer transaction. Read-only callers always take the normal path.
+    inline thread_local int g_outer_tx_depth = 0;
+
+    inline bool InOuterTransaction()
+    {
+        return g_outer_tx_depth > 0;
+    }
+
+    class OuterTransaction
+    {
+    public:
+        // Joins an already-open outer transaction on this thread if one exists.
+        explicit OuterTransaction(SQLiteDatabase& db) : m_db(db), m_nested(false), m_committed(false)
+        {
+            if (g_outer_tx_depth > 0)
+            {
+                m_nested = true;
+                g_outer_tx_depth++;
+                return;
+            }
+            if (!m_db.BeginTransaction())
+            {
+                // BeginTransaction failed while holding the connection mutex.
+                // Defensively roll back any pre-existing transaction and release
+                // the lock before throwing.
+                m_db.AbortTransaction();
+                throw std::runtime_error("OuterTransaction: failed to begin transaction");
+            }
+            g_outer_tx_depth++;
+        }
+
+        ~OuterTransaction()
+        {
+            if (m_nested)
+            {
+                g_outer_tx_depth--;
+                return;
+            }
+            if (!m_committed)
+                m_db.AbortTransaction();
+            g_outer_tx_depth--;
+        }
+
+        // Normal path: commit the outer transaction. Must not throw.
+        void Commit()
+        {
+            if (m_nested)
+                return;   // nested: the outermost guard owns the commit
+            m_db.CommitTransaction();
+            m_committed = true;
+        }
+
+    private:
+        SQLiteDatabase& m_db;
+        bool m_nested;
+        bool m_committed;
+    };
+
     struct Pagination {
         int TopHeight;
         int PageStart;
@@ -49,9 +120,16 @@ namespace PocketDb
 
         // General method for SQL operations
         // Locked with shutdownMutex
+        // When called inside an outer transaction, the work runs without its own
+        // transaction: the outer caller owns begin/commit/mutex/abort.
         template<typename T>
         void SqlTransaction(const string& func, T execute)
         {
+            if (InOuterTransaction())
+            {
+                execute();
+                return;
+            }
             try
             {
                 int64_t nTime1 = GetTimeMicros();
@@ -85,6 +163,11 @@ namespace PocketDb
         // Timeouted for ReadOnly connections
         void SqlTransaction(const string& func, const function<Stmt&()>& prepare, const function<void(Stmt&)>& execute)
         {
+            if (InOuterTransaction())
+            {
+                execute(prepare());
+                return;
+            }
             try
             {
                 bool timeouted = false;

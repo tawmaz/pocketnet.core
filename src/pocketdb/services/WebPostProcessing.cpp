@@ -80,32 +80,38 @@ namespace PocketServices
             // Proccess next block height
             currHeight += 1;
 
-            // Launch all needed processes
+            // Launch all needed processes inside a single outer transaction so a
+            // height costs exactly one commit (one fsync) instead of several.
+            // Nested repository calls join the outer transaction (BaseRepository).
+            PocketDb::OuterTransaction outer(*sqliteDbInst);
+
             ProcessTags(currHeight);
             ProcessSearchContent(currHeight);
-        
+
             webRepoInst->UpsertBarteronAccounts(currHeight);
             webRepoInst->UpsertBarteronOffers(currHeight);
 
             int period = 60;
             if (gArgs.GetChainName() == CBaseChainParams::REGTEST)
                 period = 1;
-            
+
             if (currHeight % period == 0 && pindexBestHeader && (pindexBestHeader->nHeight - currHeight) < period)
             {
                 int64_t nTime2 = GetTimeMicros();
-                
+
                 webRepoInst->CollectAccountStatistic();
-                
+
                 int64_t nTime3 = GetTimeMicros();
                 LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (CollectAccountStatistic): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
             }
-            
+
             webRepoInst->SetCurrentHeight(currHeight);
-            
+
+            outer.Commit();
+
             int64_t nTime4 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms\n", 0.001 * (double)(nTime4 - nTime1));
-            
+
             return true;
         }
         catch (const std::exception& e)

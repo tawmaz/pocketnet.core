@@ -16,6 +16,11 @@ namespace PocketServices
 
         int64_t nTime1 = GetTimeMicros();
 
+        // All sub-indexes run inside a single outer transaction so the block
+        // costs exactly one commit (one fsync) instead of one per sub-index.
+        // Nested repository calls join the outer transaction (BaseRepository).
+        PocketDb::OuterTransaction outer(SQLiteDbInst);
+
         IndexChain(block.GetHash().GetHex(), height, txs);
         int64_t nTime2 = GetTimeMicros();
         LogPrint(BCLog::BENCH, "    - IndexChain: %.2fms _ %d\n", 0.001 * (double)(nTime2 - nTime1), height);
@@ -31,6 +36,8 @@ namespace PocketServices
         IndexBadges(height, txs);
         int64_t nTime5 = GetTimeMicros();
         LogPrint(BCLog::BENCH, "    - IndexBadges: %.2fms _ %d\n", 0.001 * (double)(nTime5 - nTime4), height);
+
+        outer.Commit();
     }
 
     bool ChainPostProcessing::Rollback(int height)
