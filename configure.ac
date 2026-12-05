@@ -1,8 +1,8 @@
 AC_PREREQ([2.69])
 # TODO (release): set version and actual year
 define(_CLIENT_VERSION_MAJOR, 0)
-define(_CLIENT_VERSION_MINOR, 22)
-define(_CLIENT_VERSION_REVISION, 21)
+define(_CLIENT_VERSION_MINOR, 23)
+define(_CLIENT_VERSION_REVISION, 0)
 define(_CLIENT_VERSION_BUILD, 0)
 define(_CLIENT_VERSION_RC, 0)
 define(_CLIENT_VERSION_IS_RELEASE, true)

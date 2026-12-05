@@ -13,10 +13,10 @@
 #define CLIENT_VERSION_MAJOR 0
 
 /* Minor version */
-#define CLIENT_VERSION_MINOR 22
+#define CLIENT_VERSION_MINOR 23
 
 /* Build revision */
-#define CLIENT_VERSION_REVISION 21
+#define CLIENT_VERSION_REVISION 0
 
 /* Version Build */
 #define CLIENT_VERSION_BUILD 0
@@ -348,7 +348,7 @@
 #define PACKAGE_NAME "Pocketnet Core"
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "Pocketnet Core 0.22.21"
+#define PACKAGE_STRING "Pocketnet Core 0.23.0"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME "pocketcoin"
@@ -357,7 +357,7 @@
 #define PACKAGE_URL "https://github.com/pocketnetteam"
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "0.22.21"
+#define PACKAGE_VERSION "0.23.0"
 
 /* Define to necessary symbol if this constant uses a non-standard name on
    your system. */
