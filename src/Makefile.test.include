@@ -270,6 +270,7 @@ POCKETCOIN_TESTS =\
   test/multisig_tests.cpp \
   test/net_tests.cpp \
   test/netbase_tests.cpp \
+  test/pocketdb_transaction_tests.cpp \
   test/pocketnet_block_tests.cpp \
   test/pocketnet_social_tests.cpp \
   test/pmt_tests.cpp \
