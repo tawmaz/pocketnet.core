@@ -523,7 +523,7 @@ namespace PocketDb
         });
 
         if (!recRes) {
-            throw runtime_error("Transaction::List feedRow failed - no return data");
+            throw runtime_error(strprintf("Transaction::List feedRow failed - no return data (sql=<%s>)", sql.c_str()));
         }
 
         auto pBlock = make_shared<PocketBlock>();

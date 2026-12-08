@@ -25,6 +25,22 @@ namespace PocketDb
 
     void MaybeMigrate0_22(const fs::path& pocketPath);
 
+    // How the primary database ("main") is opened. Attached databases inherit
+    // the corresponding flags.
+    enum class OpenMode
+    {
+        // Plain path + SQLITE_OPEN_READWRITE|CREATE: fully read-write.
+        ReadWriteMain,
+        // Plain path + SQLITE_OPEN_READONLY: fully read-only (HTTP workers).
+        ReadOnlyMain,
+        // URI "file:<path>?mode=ro" with SQLITE_OPEN_READWRITE: the main
+        // database opens read-only, but attached databases stay writable.
+        // Used by the WebPostProcessor worker, which only reads main and
+        // writes the attached web database. This keeps its write lock off
+        // the main database so it never blocks the chain indexing path.
+        ReadOnlyMainWritableAttached
+    };
+
     class SQLiteDatabase
     {
     private:
@@ -32,6 +48,7 @@ namespace PocketDb
         string m_file_path;
         string m_db_path;
         bool isReadOnlyConnect;
+        OpenMode m_openMode;
 
         // Deferred WAL checkpoint support (see Init / maybeCheckpoint).
         // The built-in per-commit autocheckpoint is disabled and the WAL is
@@ -49,6 +66,7 @@ namespace PocketDb
         mutex m_connection_mutex;
 
         explicit SQLiteDatabase(bool readOnly);
+        explicit SQLiteDatabase(OpenMode openMode);
 
         bool IsReadOnly() const;
 

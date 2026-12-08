@@ -33,7 +33,13 @@ namespace PocketServices
         // Run database
         auto dbBasePath = (GetDataDir() / "pocketdb").string();
 
-        sqliteDbInst = make_shared<SQLiteDatabase>(false);
+        // Open `main` read-only (URI mode=ro): the web processor only reads
+        // from it and writes to the attached `web` database. SQLite takes one
+        // write lock per connection covering ALL attached databases, so a
+        // plain read-write connection here would block the main indexing path
+        // on every height. A read-only `main` never contends; attached
+        // databases stay writable, so the web writes only lock web.sqlite3.
+        sqliteDbInst = make_shared<SQLiteDatabase>(OpenMode::ReadOnlyMainWritableAttached);
         sqliteDbInst->Init(dbBasePath, "main");
         sqliteDbInst->AttachDatabase("web");
 

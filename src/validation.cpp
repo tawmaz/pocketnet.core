@@ -2548,7 +2548,8 @@ bool CChainState::ConnectBlock(const CBlock& block, const PocketBlockRef& pocket
         }
         catch (const std::exception& e)
         {
-            LogPrintf("Error indexing social data: %s\n", e.what());
+            LogPrintf("Error indexing social data for block %s (height %d, txs=%zu): %s\n",
+                pindex->GetBlockHash().ToString(), pindex->nHeight, block.vtx.size(), e.what());
 
             // Try rollback for double indexing
             PocketServices::ChainPostProcessing::Rollback(pindex->nHeight);

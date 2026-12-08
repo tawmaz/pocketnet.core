@@ -32,9 +32,9 @@ namespace PocketDb
         // Cursor is required to preform reset logic.
         Cursor cursor(m_stmt);
         auto res = cursor.StepV();
-        
+
         if (res != SQLITE_ROW && res != SQLITE_DONE)
-            throw runtime_error(strprintf("%s: Failed execute SQL statement\n", __func__));
+            throw runtime_error(strprintf("%s: Failed execute SQL statement (err=%d, %s)", __func__, res, sqlite3_errstr(res)));
 
         return res;
     }

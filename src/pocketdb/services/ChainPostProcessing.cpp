@@ -7,6 +7,9 @@
 #include "pocketdb/models/base/PocketTypes.h"
 #include "pocketdb/pocketnet.h"
 
+#include <thread>
+#include <chrono>
+
 namespace PocketServices
 {
     void ChainPostProcessing::Index(const CBlock& block, int height)
@@ -19,25 +22,57 @@ namespace PocketServices
         // All sub-indexes run inside a single outer transaction so the block
         // costs exactly one commit (one fsync) instead of one per sub-index.
         // Nested repository calls join the outer transaction (BaseRepository).
-        PocketDb::OuterTransaction outer(SQLiteDbInst);
+        //
+        // The WebPostProcessor worker thread opens its own connection and
+        // writes to the same databases (e.g. collective account statistics
+        // once every 60th height). The two writers contend for the single
+        // SQLite write lock. The connection's busy timeout only waits a fixed
+        // window, so a long web-processor transaction can still slip past it
+        // and surface as "database is locked". Rather than reject the block
+        // (which stalls the chain), retry the whole Index with a short backoff:
+        // the guard rolls back the failed attempt first, so retries always
+        // start from a clean state.
+        static constexpr int maxIndexAttempts = 8;
+        for (int attempt = 0;; ++attempt)
+        {
+            try
+            {
+                PocketDb::OuterTransaction outer(SQLiteDbInst);
 
-        IndexChain(block.GetHash().GetHex(), height, txs);
-        int64_t nTime2 = GetTimeMicros();
-        LogPrint(BCLog::BENCH, "    - IndexChain: %.2fms _ %d\n", 0.001 * (double)(nTime2 - nTime1), height);
+                IndexChain(block.GetHash().GetHex(), height, txs);
+                int64_t nTime2 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - IndexChain: %.2fms _ %d\n", 0.001 * (double)(nTime2 - nTime1), height);
 
-        IndexRatings(height, txs);
-        int64_t nTime3 = GetTimeMicros();
-        LogPrint(BCLog::BENCH, "    - IndexRatings: %.2fms _ %d\n", 0.001 * (double)(nTime3 - nTime2), height);
+                IndexRatings(height, txs);
+                int64_t nTime3 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - IndexRatings: %.2fms _ %d\n", 0.001 * (double)(nTime3 - nTime2), height);
 
-        IndexModeration(height, txs);
-        int64_t nTime4 = GetTimeMicros();
-        LogPrint(BCLog::BENCH, "    - IndexModeration: %.2fms _ %d\n", 0.001 * (double)(nTime4 - nTime3), height);
+                IndexModeration(height, txs);
+                int64_t nTime4 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - IndexModeration: %.2fms _ %d\n", 0.001 * (double)(nTime4 - nTime3), height);
 
-        IndexBadges(height, txs);
-        int64_t nTime5 = GetTimeMicros();
-        LogPrint(BCLog::BENCH, "    - IndexBadges: %.2fms _ %d\n", 0.001 * (double)(nTime5 - nTime4), height);
+                IndexBadges(height, txs);
+                int64_t nTime5 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - IndexBadges: %.2fms _ %d\n", 0.001 * (double)(nTime5 - nTime4), height);
 
-        outer.Commit();
+                outer.Commit();
+                return;
+            }
+            catch (const std::exception& e)
+            {
+                std::string msg = e.what();
+                bool isLock = msg.find("database is locked") != std::string::npos ||
+                              msg.find("SQLITE_BUSY") != std::string::npos;
+                if (isLock && attempt < maxIndexAttempts - 1)
+                {
+                    LogPrintf("Indexing block %s (height %d): database locked (attempt %d/%d), retrying in 500ms: %s\n",
+                        block.GetHash().GetHex(), height, attempt + 1, maxIndexAttempts, msg);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                    continue;
+                }
+                throw;
+            }
+        }
     }
 
     bool ChainPostProcessing::Rollback(int height)

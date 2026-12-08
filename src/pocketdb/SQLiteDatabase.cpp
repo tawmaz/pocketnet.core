@@ -111,7 +111,15 @@ namespace PocketDb
         LogPrintf("SQLite database version: %d\n", dbVersion);
     }
 
-    SQLiteDatabase::SQLiteDatabase(bool readOnly) : isReadOnlyConnect(readOnly)
+    SQLiteDatabase::SQLiteDatabase(bool readOnly)
+        : isReadOnlyConnect(readOnly),
+          m_openMode(readOnly ? OpenMode::ReadOnlyMain : OpenMode::ReadWriteMain)
+    {
+    }
+
+    SQLiteDatabase::SQLiteDatabase(OpenMode openMode)
+        : isReadOnlyConnect(openMode != OpenMode::ReadWriteMain),
+          m_openMode(openMode)
     {
     }
 
@@ -204,21 +212,34 @@ namespace PocketDb
         {
             int flags = SQLITE_OPEN_READWRITE |
                         SQLITE_OPEN_CREATE;
+            string openPath = (dbPath / m_file_path).string();
 
-            if (isReadOnlyConnect)
+            if (m_openMode == OpenMode::ReadOnlyMain)
             {
+                // Plain path + SQLITE_OPEN_READONLY: fully read-only (the whole
+                // attached set), suitable for read-only HTTP worker connections.
                 flags = SQLITE_OPEN_READONLY;
                 if (gArgs.GetBoolArg("-sqlsharedcache", false))
                     flags |= SQLITE_OPEN_SHAREDCACHE;
+            }
+            else if (m_openMode == OpenMode::ReadOnlyMainWritableAttached)
+            {
+                // URI with mode=ro: the main database opens read-only, but the
+                // attached databases stay writable (used by the WebPostProcessor,
+                // which only reads main and writes the attached web database).
+                // A plain path with SQLITE_OPEN_READONLY would also make the
+                // attached databases read-only and fail the web writes.
+                // SQLITE_OPEN_URI is required for the URI to be parsed at all.
+                flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI;
+                openPath = "file:" + openPath + "?mode=ro";
             }
 
             if (m_db == nullptr)
             {
                 int ret = SQLITE_OK;
 
-                auto fullPath = dbPath / m_file_path;
                 if (true || isReadOnlyConnect)
-                    ret = sqlite3_open_v2(fullPath.string().c_str(), &m_db, flags, nullptr);
+                    ret = sqlite3_open_v2(openPath.c_str(), &m_db, flags, nullptr);
                 else
                     ret = sqlite3_open_v2(":memory:", &m_db, flags, nullptr);
 
