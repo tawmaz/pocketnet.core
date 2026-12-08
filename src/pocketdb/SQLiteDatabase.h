@@ -34,15 +34,10 @@ namespace PocketDb
         bool isReadOnlyConnect;
 
         // Deferred WAL checkpoint support (see Init / maybeCheckpoint).
-        // m_checkpoint_batch is the number of commits after which an explicit
-        // WAL checkpoint is performed (0/1 = keep the built-in per-commit
-        // autocheckpoint, i.e. the historical behavior). m_checkpoint_counter
-        // tracks commits since the last checkpoint. The hard cap on the WAL
-        // file forces an early checkpoint so the WAL cannot grow without
-        // bound (e.g. very slow storage).
-        int m_checkpoint_batch{0};
-        int m_checkpoint_counter{0};
-        size_t m_wal_hard_cap_bytes{256 * 1024 * 1024};
+        // The built-in per-commit autocheckpoint is disabled and the WAL is
+        // checkpointed explicitly whenever its file reaches m_wal_cap_bytes.
+        // A value of 0 leaves the built-in per-commit behavior untouched.
+        size_t m_wal_cap_bytes{0};
 
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);
@@ -83,8 +78,8 @@ namespace PocketDb
         void RebuildIndexes();
 
         // Called after every committed transaction on a write connection.
-        // Runs the explicit WAL checkpoint when the configured batch size or
-        // the hard WAL-size cap is reached. Read-only connections are a no-op.
+        // Runs the explicit WAL checkpoint when the WAL file reaches the
+        // configured cap. Read-only connections are a no-op.
         void maybeCheckpoint();
     };
 

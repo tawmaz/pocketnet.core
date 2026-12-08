@@ -13,14 +13,14 @@
 #include <boost/test/unit_test.hpp>
 
 // Unit tests for the deferred WAL checkpoint support added to SQLiteDatabase
-// (the -sqlwalbatch flag). These exercise the user-visible effect rather than
-// internal counters, so they do not depend on the commit-counter residue left
-// by fixture initialization (which runs many commits of its own):
+// (the -sqlwalcap flag). These exercise the user-visible effect rather than
+// internal counters:
 //
-//   - batch > 1 : the WAL is truncated periodically (an explicit TRUNCATE-mode
-//     checkpointed runs whenever the batch size is reached).
-//   - batch > 1 : the WAL re-grows after a checkpoint.
-//   - batch <= 1: the deferred path is disabled, the WAL keeps growing.
+//   - cap > 0: the built-in per-commit autocheckpoint is replaced by an
+//     explicit TRUNCATE-mode checkpoint whenever the WAL file reaches the cap.
+//   - cap > 0: the WAL re-grows after a checkpoint.
+//   - cap == 0: the deferred path is disabled and the built-in per-commit
+//     behavior applies (no checkpoint fires for a few tiny commits).
 //
 // The global PocketDb connection is the same write connection the daemon
 // uses, initialized by TestingSetup (fresh temp datadir per fixture).
@@ -48,24 +48,23 @@ namespace pocketdb_wal_checkpoint_tests
         SystemRepoInst.SetDbVersion(version);
     }
 
-    struct WalBatch3Fixture : public TestingSetup
+    struct WalCap1Fixture : public TestingSetup
     {
-        WalBatch3Fixture() : TestingSetup(CBaseChainParams::REGTEST, {"-sqlwalbatch=3"}) {}
+        WalCap1Fixture() : TestingSetup(CBaseChainParams::REGTEST, {"-sqlwalcap=1"}) {}
     };
 
-    struct WalBatch1Fixture : public TestingSetup
+    struct WalCap0Fixture : public TestingSetup
     {
-        WalBatch1Fixture() : TestingSetup(CBaseChainParams::REGTEST, {"-sqlwalbatch=1"}) {}
+        WalCap0Fixture() : TestingSetup(CBaseChainParams::REGTEST, {"-sqlwalcap=0"}) {}
     };
 
-    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_batch3_checkpoint, WalBatch3Fixture)
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_cap1_checkpoint, WalCap1Fixture)
 
-    // A batch checkpoint eventually fires: the WAL is truncated back to ~0
-    // within a couple of batches of commits.
-    BOOST_AUTO_TEST_CASE(checkpoint_eventually_truncates_wal)
+    // The WAL grows past the 1 MB cap and the explicit checkpoint fires.
+    BOOST_AUTO_TEST_CASE(checkpoint_fires_at_cap)
     {
         bool truncated = false;
-        for (int i = 1; i <= 8 && !truncated; i++)
+        for (int i = 1; i <= 400 && !truncated; i++)
         {
             CommitOneWrite(i);
             if (WalFileSize() == 0)
@@ -74,11 +73,10 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_CHECK(truncated);
     }
 
-    // After a checkpoint the WAL grows again (each commit writes frames).
+    // After a checkpoint the WAL re-grows (each commit writes frames).
     BOOST_AUTO_TEST_CASE(wal_regrows_after_checkpoint)
     {
-        // Drive the connection until a checkpoint has fired.
-        for (int i = 1; i <= 8; i++)
+        for (int i = 1; i <= 400; i++)
         {
             CommitOneWrite(i);
             if (WalFileSize() == 0)
@@ -86,19 +84,17 @@ namespace pocketdb_wal_checkpoint_tests
         }
         BOOST_CHECK(WalFileSize() == 0);
 
-        // One new commit must re-grow the WAL (a checkpoint would only run at
-        // the next batch boundary, not immediately after the first frame).
-        CommitOneWrite(100);
+        CommitOneWrite(1000);
         BOOST_CHECK(WalFileSize() > 0);
     }
 
     BOOST_AUTO_TEST_SUITE_END()
 
-    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_batch1_disabled, WalBatch1Fixture)
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_cap0_disabled, WalCap0Fixture)
 
-    // With -sqlwalbatch=1 the deferred path is disabled: the WAL keeps growing
-    // and stays non-empty across commits (the built-in per-commit autocheckpoint
-    // is unchanged, but it only fires at the 1000-frame threshold).
+    // With -sqlwalcap=0 the deferred path is disabled: the WAL keeps growing
+    // (the built-in per-commit autocheckpoint applies, but it only fires at the
+    // 1000-frame threshold).
     BOOST_AUTO_TEST_CASE(disabled_deferred_checkpoint_does_not_fire)
     {
         CommitOneWrite(1);

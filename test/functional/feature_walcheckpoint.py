@@ -2,12 +2,12 @@
 # Copyright (c) 2026 The Pocketnet developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test the deferred WAL checkpoint (-sqlwalbatch).
+"""Test the deferred WAL checkpoint (-sqlwalcap).
 
-- 1 regtest node with -sqlwalbatch=5 and -sqlsync=normal
-- mine 12 blocks (two batches of 5 commits)
-- assert the debug log contains a batch checkpoint every 5 commits and the
-  WAL file is truncated afterwards
+- 1 regtest node with -sqlwalcap=1 and -sqlsync=normal
+- mine 300 blocks (~2.4 MB of WAL, several 1 MB caps)
+- assert the debug log contains a cap-triggered checkpoint and the WAL file
+  is truncated afterwards
 - assert a final checkpoint runs on graceful shutdown
 - restart the node, mine more blocks, SIGKILL the node mid-sync (unclean)
 - assert the node recovers on restart (WAL replay + PocketDb consistency)
@@ -26,7 +26,7 @@ class WalCheckpointTest(PocketcoinTestFramework):
         self.chain = 'regtest'
         self.setup_clean_chain = True
         self.rpc_timeout = 120
-        self.extra_args = [["-sqlwalbatch=5", "-sqlsync=normal"]]
+        self.extra_args = [["-sqlwalcap=1", "-sqlsync=normal"]]
 
     def relative_path(self, *parts):
         return os.path.join(self.nodes[0].datadir, self.chain, *parts)
@@ -54,18 +54,18 @@ class WalCheckpointTest(PocketcoinTestFramework):
         node = self.nodes[0]
 
         # --- Phase 1: deferred checkpoint on the mining/sync path ---
-        node.generate(12)
+        node.generate(300)
         height = node.getblockcount()
-        assert height == 12, f"expected 12 blocks, got {height}"
+        assert height == 300, f"expected 300 blocks, got {height}"
 
         time.sleep(1)
         log_content = self.read_log()
-        batch_checkpoints = log_content.count("WAL checkpoint (batch)")
-        self.log.info(f"batch checkpoints after mining: {batch_checkpoints}")
-        # one batch (5 commits) per five blocks at most, minus other standalone
-        # commits: expect at least two batch checkpoints for 12 blocks.
-        assert batch_checkpoints >= 2, \
-            f"expected >= 2 batch checkpoints, got {batch_checkpoints}"
+        cap_checkpoints = log_content.count("WAL checkpoint (cap)")
+        self.log.info(f"cap checkpoints after mining: {cap_checkpoints}")
+        # each ~1 MB of WAL triggers one checkpoint; 300 blocks write enough
+        # WAL for at least two.
+        assert cap_checkpoints >= 2, \
+            f"expected >= 2 cap checkpoints, got {cap_checkpoints}"
 
         # --- Phase 2: graceful shutdown checkpoints ---
         # The final checkpoint runs at close and truncates the WAL to zero bytes.

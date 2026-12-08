@@ -247,12 +247,11 @@ namespace PocketDb
                     throw std::runtime_error("Failed apply synchronous = " + sync);
 
                 // Deferred WAL checkpoint support: by default the WAL is checkpointed
-                // explicitly every -sqlwalbatch commits (and when the WAL file exceeds
-                // the hard cap) instead of at every commit. This removes the per-block
-                // fsync from the sync path while keeping the database crash-consistent.
-                m_checkpoint_batch = gArgs.GetArg("-sqlwalbatch", 100);
-                m_checkpoint_counter = 0;
-                if (m_checkpoint_batch > 1)
+                // explicitly whenever its file reaches -sqlwalcap megabytes (instead
+                // of at every commit). This removes the per-block fsync from the sync
+                // path while keeping the database crash-consistent.
+                m_wal_cap_bytes = static_cast<size_t>(gArgs.GetArg("-sqlwalcap", 512)) * 1024 * 1024;
+                if (m_wal_cap_bytes > 0)
                 {
                     // Disable the built-in per-commit autocheckpoint; the explicit
                     // checkpoints in maybeCheckpoint()/Close() provide the durability.
@@ -383,7 +382,7 @@ namespace PocketDb
 
     void SQLiteDatabase::Close()
     {
-        if (!isReadOnlyConnect && m_checkpoint_batch > 1 && m_db)
+        if (!isReadOnlyConnect && m_wal_cap_bytes > 0 && m_db)
         {
             // Flush the pending WAL before closing so the database file on disk
             // reflects the committed work (no stale WAL to replay on restart).
@@ -524,17 +523,13 @@ namespace PocketDb
     {
         if (isReadOnlyConnect)
             return;
-        if (m_checkpoint_batch <= 1)
+        if (m_wal_cap_bytes == 0)
             return;   // deferred checkpoints disabled; the built-in per-commit autocheckpoint applies
 
-        m_checkpoint_counter++;
-
-        size_t wal_size = GetWalFileSize();
-        if (m_checkpoint_counter < m_checkpoint_batch && wal_size < m_wal_hard_cap_bytes)
+        if (GetWalFileSize() < m_wal_cap_bytes)
             return;
 
-        runCheckpoint("batch");
-        m_checkpoint_counter = 0;
+        runCheckpoint("cap");
     }
 
     string SQLiteDatabase::GetPragmaValue(const string& pragmaName)
