@@ -37,7 +37,7 @@ namespace PocketServices
         return deserializeTransaction(tx, fakeData);
     }
 
-    // Serialize protocol compatible with Reindexer
+    // Serialize protocol
     // It makes sense to serialize only Pocket transactions that contain a payload.
     optional<UniValue> Serializer::SerializeBlock(const PocketBlock& block)
     {
@@ -55,7 +55,7 @@ namespace PocketServices
         return result;
     }
 
-    // Serialize protocol compatible with Reindexer
+    // Serialize protocol
     // It makes sense to serialize only Pocket transactions that contain a payload.
     optional<UniValue> Serializer::SerializeTransaction(const Transaction& transaction)
     {
@@ -68,7 +68,7 @@ namespace PocketServices
         auto serializedTransaction = transaction.Serialize();
         auto base64Transaction = EncodeBase64(serializedTransaction->write());
 
-        result.pushKV("t", PocketHelpers::TransactionHelper::ConvertToReindexerTable(transaction));
+        result.pushKV("t", PocketHelpers::TransactionHelper::ConvertToTableName(transaction));
         result.pushKV("d", base64Transaction);
 
         return result;

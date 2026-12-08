@@ -77,7 +77,7 @@ namespace PocketHelpers
         static TxType ParseType(const CTransactionRef& tx, vector<string>& vasm);
         static TxType ParseType(const CTransactionRef& tx);
         static vector<string> GetOrReturn(const CTransactionRef& tx);
-        static string ConvertToReindexerTable(const Transaction& transaction);
+        static string ConvertToTableName(const Transaction& transaction);
         static string ExtractOpReturnHash(const CTransactionRef& tx);
         static tuple<bool, string> ExtractOpReturnPayload(const CTransactionRef& tx);
         static bool IsPocketSupportedTransaction(const CTransactionRef& tx, TxType& txType);

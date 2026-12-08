@@ -165,7 +165,7 @@ namespace PocketHelpers
         return ParseType(tx, vasm);
     }
 
-    string TransactionHelper::ConvertToReindexerTable(const Transaction& transaction)
+    string TransactionHelper::ConvertToTableName(const Transaction& transaction)
     {
         // TODO (aok) (v0.21.0): need remove for next generation serialization
         switch (*transaction.GetType())

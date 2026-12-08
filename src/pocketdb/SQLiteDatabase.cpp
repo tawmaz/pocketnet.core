@@ -242,7 +242,7 @@ namespace PocketDb
                 if (sqlite3_exec(m_db, ("PRAGMA journal_mode = " + mode + ";").c_str(), nullptr, nullptr, nullptr) != 0)
                     throw std::runtime_error("Failed apply journal_mode = " + mode);
 
-                string sync = gArgs.GetArg("-sqlsync", "full");
+                string sync = gArgs.GetArg("-sqlsync", "normal");
                 if (sqlite3_exec(m_db, ("PRAGMA synchronous = " + sync + ";").c_str(), nullptr, nullptr, nullptr) != 0)
                     throw std::runtime_error("Failed apply synchronous = " + sync);
 
@@ -282,7 +282,7 @@ namespace PocketDb
             // We calculate the average value for the cache of each connection based on all possible connections
             // Negative value means that we use bytes, not pages (* -1)
             // (3 * 2) is the number of connections that we consider as main (3 write connections x 2 to increase cache)
-            int cacheSize = (gArgs.GetArg("-sqlcachesize", 100) * 1024) / 
+            int cacheSize = (gArgs.GetArg("-sqlcachesize", 512) * 1024) / 
                 ((3 * 2) + rpcMainThreads + rpcPostThreads + rpcPublicThreads + rpcStaticThreads + rpcRestThreads) * -1;
 
             if (!isReadOnlyConnect)
