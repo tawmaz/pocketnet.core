@@ -245,6 +245,20 @@ namespace PocketDb
                 string sync = gArgs.GetArg("-sqlsync", "full");
                 if (sqlite3_exec(m_db, ("PRAGMA synchronous = " + sync + ";").c_str(), nullptr, nullptr, nullptr) != 0)
                     throw std::runtime_error("Failed apply synchronous = " + sync);
+
+                // Deferred WAL checkpoint support: by default the WAL is checkpointed
+                // explicitly every -sqlwalbatch commits (and when the WAL file exceeds
+                // the hard cap) instead of at every commit. This removes the per-block
+                // fsync from the sync path while keeping the database crash-consistent.
+                m_checkpoint_batch = gArgs.GetArg("-sqlwalbatch", 100);
+                m_checkpoint_counter = 0;
+                if (m_checkpoint_batch > 1)
+                {
+                    // Disable the built-in per-commit autocheckpoint; the explicit
+                    // checkpoints in maybeCheckpoint()/Close() provide the durability.
+                    if (sqlite3_wal_autocheckpoint(m_db, 0) != SQLITE_OK)
+                        throw std::runtime_error("Failed to disable per-commit WAL autocheckpoint");
+                }
             }
 
             // TEMP store
@@ -369,6 +383,13 @@ namespace PocketDb
 
     void SQLiteDatabase::Close()
     {
+        if (!isReadOnlyConnect && m_checkpoint_batch > 1 && m_db)
+        {
+            // Flush the pending WAL before closing so the database file on disk
+            // reflects the committed work (no stale WAL to replay on restart).
+            runCheckpoint("close");
+        }
+
         int res = sqlite3_close(m_db);
         if (res != SQLITE_OK)
             LogPrintf("Error: %s: %d; Failed to close database %s: %s\n", __func__, res, m_file_path, sqlite3_errstr(res));
@@ -404,6 +425,9 @@ namespace PocketDb
         int res = sqlite3_exec(m_db, "COMMIT TRANSACTION", nullptr, nullptr, nullptr);
         if (res != SQLITE_OK)
             LogPrintf("%s: %d; Failed to commit the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+
+        if (res == SQLITE_OK)
+            maybeCheckpoint();
 
         m_connection_mutex.unlock();
 
@@ -455,6 +479,62 @@ namespace PocketDb
 
         LogPrintf("Creating database indexes..\n");
         CreateStructure();
+    }
+
+    size_t SQLiteDatabase::GetWalFileSize() const
+    {
+        // The WAL for the main database and, if present, the web database.
+        size_t total = 0;
+        for (const auto& dbName : { std::string("main"), std::string("web") })
+        {
+            std::string walPath = (fs::path(m_db_path) / (dbName + ".sqlite3-wal")).string();
+            try
+            {
+                if (fs::exists(walPath))
+                    total += fs::file_size(walPath);
+            }
+            catch (const std::exception&)
+            {
+                // Missing/unreadable WAL file - treat as zero. The checkpoint
+                // reports its own result; we do not want a throw here.
+            }
+        }
+        return total;
+    }
+
+    void SQLiteDatabase::runCheckpoint(const char* reason)
+    {
+        if (!m_db)
+            return;
+
+        // TRUNCATE mode so the WAL file is actually shrunk back to ~0 after
+        // the checkpoint. A NULL zDb checks every attached database (e.g. the
+        // main database and the web database).
+        int ret = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
+        if (ret != SQLITE_OK)
+        {
+            LogPrintf("PocketDb: WAL checkpoint (%s) failed: ret=%d\n", reason, ret);
+            return;
+        }
+
+        LogPrintf("PocketDb: WAL checkpoint (%s) completed\n", reason);
+    }
+
+    void SQLiteDatabase::maybeCheckpoint()
+    {
+        if (isReadOnlyConnect)
+            return;
+        if (m_checkpoint_batch <= 1)
+            return;   // deferred checkpoints disabled; the built-in per-commit autocheckpoint applies
+
+        m_checkpoint_counter++;
+
+        size_t wal_size = GetWalFileSize();
+        if (m_checkpoint_counter < m_checkpoint_batch && wal_size < m_wal_hard_cap_bytes)
+            return;
+
+        runCheckpoint("batch");
+        m_checkpoint_counter = 0;
     }
 
     string SQLiteDatabase::GetPragmaValue(const string& pragmaName)

@@ -663,6 +663,7 @@ void SetupServerArgs(NodeContext& node)
     argsman.AddArg("-sqlsharedcache", strprintf("Experimental: Enable shared cache for sqlite connections (default: disabled)"), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqlcachesize", strprintf("Experimental: Cache size for SQLite connection in megabytes (default: %d mb)", 100), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqltempstore", strprintf("Experimental: Type of temporary storage (memory|file, default: memory)"), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
+    argsman.AddArg("-sqlwalbatch", strprintf("Experimental: Run an explicit WAL checkpoint every N commits instead of after every commit (default: %d; 0/1 restores the built-in per-commit behavior)", 100), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
 
 #if HAVE_DECL_DAEMON
     argsman.AddArg("-daemon", "Run in the background as a daemon and accept commands", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
