@@ -5,6 +5,8 @@
 #include "pocketdb/SQLiteDatabase.h"
 #include "pocketdb/SQLiteUri.h"
 #include "util/system.h"
+
+#include <vector>
 #include "pocketdb/pocketnet.h"
 #include "util/translation.h"
 #include "validation.h"
@@ -14,6 +16,47 @@
 namespace PocketDb
 {
     static int dbActualVersion = 3;
+
+    // The connection's busy timeout (-sqltimeout, applied in Init). Kept in one
+    // place so that code which temporarily suspends it can put it back exactly.
+    static int BusyTimeoutMs()
+    {
+        return static_cast<int>(gArgs.GetArg("-sqltimeout", 10)) * 1000;
+    }
+
+    // Suspends the busy timeout for the scope.
+    //
+    // A WAL checkpoint runs on the thread that has just committed, holding the
+    // connection lock (and, on the indexing path, cs_main). sqlite3_wal_checkpoint_v2()
+    // takes the WAL locks through the connection's busy handler, so a TRUNCATE
+    // checkpoint that finds a reader pinned in the WAL does not fail fast: it
+    // sleeps up to -sqltimeout (10 s by default) and then still returns busy. On
+    // every commit. Checkpointing has to be a "do what you can right now"
+    // operation, so the timeout is cleared while one runs and restored after.
+    class ScopedNoBusyWait
+    {
+    public:
+        explicit ScopedNoBusyWait(sqlite3* db)
+            : m_db(db)
+        {
+            sqlite3_busy_handler(m_db, nullptr, nullptr);
+        }
+
+        ~ScopedNoBusyWait()
+        {
+            const int ms = BusyTimeoutMs();
+            if (ms > 0)
+                sqlite3_busy_timeout(m_db, ms);
+            else
+                sqlite3_busy_handler(m_db, nullptr, nullptr);
+        }
+
+        ScopedNoBusyWait(const ScopedNoBusyWait&) = delete;
+        ScopedNoBusyWait& operator=(const ScopedNoBusyWait&) = delete;
+
+    private:
+        sqlite3* m_db;
+    };
 
     static void ErrorLogCallback(void* arg, int code, const char* msg)
     {
@@ -244,7 +287,7 @@ namespace PocketDb
                         __func__, ret, sqlite3_errstr(ret)));
 
                 // Setting up busy timeout per connection
-                ret = sqlite3_busy_timeout(m_db, gArgs.GetArg("-sqltimeout", 10) * 1000);
+                ret = sqlite3_busy_timeout(m_db, BusyTimeoutMs());
                 if (ret != SQLITE_OK)
                     throw std::runtime_error(strprintf("%s: %d; Failed to setup busy_timeout: %s\n",
                         __func__, ret, sqlite3_errstr(ret)));
@@ -568,11 +611,41 @@ namespace PocketDb
 
     size_t SQLiteDatabase::GetWalFileSize() const
     {
-        // The WAL for the main database and, if present, the web database.
+        // Summed over every attached database, taken from SQLite itself rather
+        // than from a hardcoded name list: an attachment that is not listed here
+        // silently escapes the cap, so its WAL would never trigger a checkpoint.
         size_t total = 0;
-        for (const auto& dbName : { std::string("main"), std::string("web") })
+
+        if (!m_db)
+            return total;
+
+        std::vector<std::string> files;
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(m_db, "PRAGMA database_list;", -1, &stmt, nullptr) == SQLITE_OK)
         {
-            std::string walPath = (fs::path(m_db_path) / (dbName + ".sqlite3-wal")).string();
+            while (sqlite3_step(stmt) == SQLITE_ROW)
+            {
+                const unsigned char* file = sqlite3_column_text(stmt, 2);
+                if (file && file[0] != '\0')
+                    files.emplace_back(reinterpret_cast<const char*>(file));
+            }
+
+            sqlite3_finalize(stmt);
+        }
+        else
+        {
+            // The enumeration is a convenience, not a requirement: fall back to
+            // the main database so the cap keeps working.
+            if (stmt)
+                sqlite3_finalize(stmt);
+
+            files.emplace_back((fs::path(m_db_path) / m_file_path).string());
+        }
+
+        for (const auto& file : files)
+        {
+            const std::string walPath = file + "-wal";
             try
             {
                 if (fs::exists(walPath))
@@ -584,6 +657,7 @@ namespace PocketDb
                 // reports its own result; we do not want a throw here.
             }
         }
+
         return total;
     }
 
@@ -592,17 +666,49 @@ namespace PocketDb
         if (!m_db)
             return;
 
+        const size_t walBefore = GetWalFileSize();
+
+        // Never wait for readers (see ScopedNoBusyWait): a busy checkpoint is
+        // handled below by falling back to a passive checkpoint, not by sleeping
+        // on the committing thread.
+        ScopedNoBusyWait noBusyWait(m_db);
+
         // TRUNCATE mode so the WAL file is actually shrunk back to ~0 after
         // the checkpoint. A NULL zDb checks every attached database (e.g. the
         // main database and the web database).
         int ret = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
-        if (ret != SQLITE_OK)
+
+        if (ret != SQLITE_OK && (ret & 0xff) == SQLITE_BUSY)
         {
-            LogPrintf("PocketDb: WAL checkpoint (%s) failed: ret=%d\n", reason, ret);
+            // A reader is still inside the WAL and TRUNCATE needs it to be fully
+            // consumable, so nothing was checkpointed. Retry as PASSIVE: it
+            // checkpoints everything that is not pinned by a reader, without
+            // waiting and without blocking either side. The WAL file is not
+            // shrunk by this (that needs a TRUNCATE once the readers are gone),
+            // but the frames that can be moved are, and the next checkpoint can
+            // pick the rest up.
+            const int passive = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, nullptr, nullptr);
+
+            LogPrintf("PocketDb: WAL checkpoint (%s) busy - passive checkpoint %s, wal %zu -> %zu bytes "
+                      "(a reader holds the WAL open)\n",
+                reason, passive == SQLITE_OK ? "done" : "failed", walBefore, GetWalFileSize());
             return;
         }
 
-        LogPrintf("PocketDb: WAL checkpoint (%s) completed\n", reason);
+        if (ret != SQLITE_OK)
+        {
+            LogPrintf("PocketDb: WAL checkpoint (%s) failed: ret=%d (%s), wal %zu bytes\n",
+                reason, ret, sqlite3_errstr(ret), walBefore);
+            return;
+        }
+
+        const size_t walAfter = GetWalFileSize();
+
+        if (walAfter >= m_wal_cap_bytes && m_wal_cap_bytes > 0)
+            LogPrintf("PocketDb: WAL checkpoint (%s) completed, but the WAL is still %zu bytes "
+                      "(cap %zu bytes)\n", reason, walAfter, m_wal_cap_bytes);
+        else
+            LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes\n", reason, walBefore, walAfter);
     }
 
     void SQLiteDatabase::maybeCheckpoint()
