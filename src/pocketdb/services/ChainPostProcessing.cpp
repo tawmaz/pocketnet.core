@@ -6,6 +6,8 @@
 #include "pocketdb/helpers/PocketnetHelper.h"
 #include "pocketdb/models/base/PocketTypes.h"
 #include "pocketdb/pocketnet.h"
+#include "pocketdb/SQLiteError.h"
+#include "shutdown.h"
 
 #include <thread>
 #include <chrono>
@@ -60,16 +62,27 @@ namespace PocketServices
             }
             catch (const std::exception& e)
             {
-                std::string msg = e.what();
-                bool isLock = msg.find("database is locked") != std::string::npos ||
-                              msg.find("SQLITE_BUSY") != std::string::npos;
-                if (isLock && attempt < maxIndexAttempts - 1)
+                // Classified on the SQLite result code, not on the message text:
+                // the text match never recognised the extended busy codes
+                // (SQLITE_BUSY_RECOVERY / SQLITE_BUSY_SNAPSHOT) or SQLITE_LOCKED,
+                // and it silently stops working as soon as a message is reworded.
+                const bool isLock = PocketDb::IsLockContentionError(e);
+
+                if (isLock && attempt + 1 < maxIndexAttempts)
                 {
+                    if (ShutdownRequested())
+                        // A shutdown is in progress: the chain is going away
+                        // anyway, so do not hold it here for the backoff.
+                        throw;
+
                     LogPrintf("Indexing block %s (height %d): database locked (attempt %d/%d), retrying in 500ms: %s\n",
-                        block.GetHash().GetHex(), height, attempt + 1, maxIndexAttempts, msg);
+                        block.GetHash().GetHex(), height, attempt + 1, maxIndexAttempts, e.what());
                     std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
+
+                LogPrintf("Indexing block %s (height %d): %sindexing failed after %d attempt(s): %s\n",
+                    block.GetHash().GetHex(), height, isLock ? "lock contention - " : "", attempt + 1, e.what());
                 throw;
             }
         }

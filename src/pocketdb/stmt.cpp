@@ -3,6 +3,7 @@
 // https://www.apache.org/licenses/LICENSE-2.0
 
 #include "pocketdb/stmt.h"
+#include "pocketdb/SQLiteError.h"
 #include <chainparams.h>
 #include <util/time.h>
 
@@ -18,7 +19,7 @@ namespace PocketDb
         m_stmt = std::make_unique<StmtWrapper>();
         auto res = m_stmt->PrepareV2(db, sql);
         if (res != SQLITE_OK)
-            throw runtime_error(strprintf("SQLiteDatabase: Failed to setup SQL statements: %s\nSql: %s",
+            throw SQLiteErrorException(res, strprintf("SQLiteDatabase: Failed to setup SQL statements: %s\nSql: %s",
                 sqlite3_errstr(res), sql));
     }
 
@@ -34,7 +35,7 @@ namespace PocketDb
         auto res = cursor.StepV();
 
         if (res != SQLITE_ROW && res != SQLITE_DONE)
-            throw runtime_error(strprintf("%s: Failed execute SQL statement (err=%d, %s)", __func__, res, sqlite3_errstr(res)));
+            throw SQLiteErrorException(res, strprintf("%s: Failed execute SQL statement (err=%d, %s)", __func__, res, sqlite3_errstr(res)));
 
         return res;
     }
