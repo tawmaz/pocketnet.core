@@ -3,6 +3,7 @@
 // https://www.apache.org/licenses/LICENSE-2.0
 
 #include "pocketdb/SQLiteDatabase.h"
+#include "pocketdb/SQLiteUri.h"
 #include "util/system.h"
 #include "pocketdb/pocketnet.h"
 #include "util/translation.h"
@@ -230,19 +231,14 @@ namespace PocketDb
                 // A plain path with SQLITE_OPEN_READONLY would also make the
                 // attached databases read-only and fail the web writes.
                 // SQLITE_OPEN_URI is required for the URI to be parsed at all.
+                // The path has to be escaped for the URI form - see SQLiteUri.h.
                 flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI;
-                openPath = "file:" + openPath + "?mode=ro";
+                openPath = MakeSQLiteReadOnlyFileUri(openPath);
             }
 
             if (m_db == nullptr)
             {
-                int ret = SQLITE_OK;
-
-                if (true || isReadOnlyConnect)
-                    ret = sqlite3_open_v2(openPath.c_str(), &m_db, flags, nullptr);
-                else
-                    ret = sqlite3_open_v2(":memory:", &m_db, flags, nullptr);
-
+                int ret = sqlite3_open_v2(openPath.c_str(), &m_db, flags, nullptr);
                 if (ret != SQLITE_OK)
                     throw std::runtime_error(strprintf("%s: %d; Failed to open database: %s\n",
                         __func__, ret, sqlite3_errstr(ret)));
@@ -546,7 +542,7 @@ namespace PocketDb
         assert(m_db);
 
         fs::path dbPath(m_db_path);
-        string cmnd = "attach database '" + (dbPath / (dbName + ".sqlite3")).string() + "' as " + dbName + ";";
+        string cmnd = "attach database '" + EscapeSqlLiteral((dbPath / (dbName + ".sqlite3")).string()) + "' as " + dbName + ";";
         if (sqlite3_exec(m_db, cmnd.c_str(), nullptr, nullptr, nullptr) != 0)
             throw std::runtime_error("Failed attach database " + dbName);
     }
