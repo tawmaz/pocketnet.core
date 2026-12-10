@@ -11,7 +11,9 @@
 #include "fs.h"
 
 #include <sqlite3.h>
+#include <atomic>
 #include <iostream>
+#include <thread>
 
 #include "pocketdb/migrations/base.h"
 #include "pocketdb/migrations/main.h"
@@ -61,6 +63,17 @@ namespace PocketDb
         size_t GetWalFileSize() const;
         void runCheckpoint(const char* reason);
 
+        // The thread that currently owns m_connection_mutex, following the
+        // BeginTransaction() contract. Only the four transaction helpers touch
+        // it, so it never disagrees with the mutex. It is atomic because the
+        // helpers that read it (Commit/Abort) cannot take the mutex first -
+        // that is exactly the case they have to detect.
+        std::atomic<std::thread::id> m_tx_owner{std::thread::id{}};
+        int m_last_tx_error{SQLITE_OK};
+        std::string m_last_tx_error_message;
+
+        void ReleaseConnectionLock();
+
     public:
         sqlite3* m_db{nullptr};
         mutex m_connection_mutex;
@@ -82,11 +95,30 @@ namespace PocketDb
 
         void Close();
 
+        // Transaction helpers. They own m_connection_mutex:
+        //
+        //   BeginTransaction() locks m_connection_mutex and keeps it locked when
+        //   it returns true - the calling thread owns the connection until it
+        //   commits or rolls back. It also keeps the lock when it returns false
+        //   because the connection is already inside a transaction: that
+        //   transaction belongs to this thread and only Commit/Abort may close
+        //   it. In every other failure (closed connection, failed BEGIN) it
+        //   returns false with the lock released, so the caller owns nothing and
+        //   does not have to (and must not) roll back.
+        //
+        //   CommitTransaction()/AbortTransaction() commit or roll back and
+        //   release the lock if - and only if - this thread owns it. They are
+        //   safe to call unconditionally from error paths.
         bool BeginTransaction();
 
         bool CommitTransaction();
 
         bool AbortTransaction();
+
+        // SQLite result code and message of the last failed transaction
+        // statement (BEGIN/COMMIT/ROLLBACK). Reset by BeginTransaction().
+        int LastTransactionError() const { return m_last_tx_error; }
+        std::string LastTransactionErrorMessage() const { return m_last_tx_error_message; }
 
         void InterruptQuery();
 

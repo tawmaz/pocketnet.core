@@ -271,6 +271,7 @@ POCKETCOIN_TESTS =\
   test/net_tests.cpp \
   test/netbase_tests.cpp \
   test/pocketdb_transaction_tests.cpp \
+  test/pocketdb_lock_tests.cpp \
   test/pocketdb_wal_checkpoint_tests.cpp \
   test/pocketdb_open_mode_tests.cpp \
   test/pocketnet_block_tests.cpp \

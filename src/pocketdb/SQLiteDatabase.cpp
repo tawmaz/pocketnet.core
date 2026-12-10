@@ -417,22 +417,47 @@ namespace PocketDb
         m_db = nullptr;
     }
 
+    void SQLiteDatabase::ReleaseConnectionLock()
+    {
+        // Only the thread that took the lock may release it: unlocking a
+        // std::mutex from another thread is undefined behaviour.
+        if (m_tx_owner.exchange(std::thread::id{}) == std::this_thread::get_id())
+            m_connection_mutex.unlock();
+    }
+
     bool SQLiteDatabase::BeginTransaction()
     {
         m_connection_mutex.lock();
+        m_tx_owner = std::this_thread::get_id();
+        m_last_tx_error = SQLITE_OK;
+        m_last_tx_error_message.clear();
 
-        // Already in a transaction: do NOT release the mutex here — the caller's
-        // catch path (AbortTransaction) is responsible for cleaning that case up.
-        if (!m_db || sqlite3_get_autocommit(m_db) == 0) return false;
+        if (!m_db)
+        {
+            // Nothing to begin on and nothing for the caller to roll back, so
+            // the connection must not stay locked: a leaked connection lock
+            // wedges every later write on this connection.
+            m_last_tx_error = SQLITE_MISUSE;
+            m_last_tx_error_message = "database is not open";
+            ReleaseConnectionLock();
+            return false;
+        }
+
+        // Already inside a transaction: the lock stays held. The transaction
+        // belongs to this thread, so only CommitTransaction/AbortTransaction
+        // may close it and release the connection.
+        if (sqlite3_get_autocommit(m_db) == 0)
+            return false;
 
         int res = sqlite3_exec(m_db, "BEGIN TRANSACTION", nullptr, nullptr, nullptr);
         if (res != SQLITE_OK)
         {
+            m_last_tx_error = res;
+            m_last_tx_error_message = sqlite3_errstr(res);
             LogPrintf("%s: %d; Failed to begin the transaction: %s\n", __func__, res, sqlite3_errstr(res));
-            // The begin failed and the connection mutex was taken above, so the
-            // mutex must be released here. (This also fixes a latent leak where a
-            // failed begin left the mutex locked forever.)
-            m_connection_mutex.unlock();
+            // No transaction was started, so the caller cannot roll one back:
+            // release the connection instead of leaking the lock.
+            ReleaseConnectionLock();
             return false;
         }
 
@@ -441,29 +466,73 @@ namespace PocketDb
 
     bool SQLiteDatabase::CommitTransaction()
     {
-        if (!m_db || sqlite3_get_autocommit(m_db) != 0) return false;
-        int res = sqlite3_exec(m_db, "COMMIT TRANSACTION", nullptr, nullptr, nullptr);
-        if (res != SQLITE_OK)
-            LogPrintf("%s: %d; Failed to commit the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+        if (m_tx_owner != std::this_thread::get_id())
+        {
+            // BeginTransaction() did not succeed on this thread (or never ran),
+            // so there is nothing owned to commit and no lock to release.
+            LogPrintf("%s: called without an owned transaction\n", __func__);
+            return false;
+        }
 
-        if (res == SQLITE_OK)
-            maybeCheckpoint();
+        bool ok = false;
 
-        m_connection_mutex.unlock();
+        if (m_db && sqlite3_get_autocommit(m_db) == 0)
+        {
+            int res = sqlite3_exec(m_db, "COMMIT TRANSACTION", nullptr, nullptr, nullptr);
+            m_last_tx_error = res;
+            if (res != SQLITE_OK)
+                m_last_tx_error_message = sqlite3_errstr(res);
+            else
+                m_last_tx_error_message.clear();
 
-        return res == SQLITE_OK;
+            if (res != SQLITE_OK)
+                LogPrintf("%s: %d; Failed to commit the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+
+            if (res == SQLITE_OK)
+                maybeCheckpoint();
+
+            ok = res == SQLITE_OK;
+        }
+        else
+        {
+            // No transaction in flight: the connection was closed, or the
+            // transaction was ended outside of this API. There is nothing to
+            // commit, but this thread still owns the connection.
+            m_last_tx_error = SQLITE_DONE;
+        }
+
+        ReleaseConnectionLock();
+        return ok;
     }
 
     bool SQLiteDatabase::AbortTransaction()
     {
-        if (!m_db || sqlite3_get_autocommit(m_db) != 0) return false;
-        int res = sqlite3_exec(m_db, "ROLLBACK TRANSACTION", nullptr, nullptr, nullptr);
-        if (res != SQLITE_OK)
-            LogPrintf("%s: %d; Failed to abort the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+        if (m_tx_owner != std::this_thread::get_id())
+        {
+            // Nothing owned: do not roll back a transaction belonging to
+            // someone else, and do not unlock a mutex this thread never held.
+            return false;
+        }
 
-        m_connection_mutex.unlock();
+        bool ok = false;
 
-        return res == SQLITE_OK;
+        if (m_db && sqlite3_get_autocommit(m_db) == 0)
+        {
+            int res = sqlite3_exec(m_db, "ROLLBACK TRANSACTION", nullptr, nullptr, nullptr);
+            m_last_tx_error = res;
+            if (res != SQLITE_OK)
+                m_last_tx_error_message = sqlite3_errstr(res);
+            else
+                m_last_tx_error_message.clear();
+
+            if (res != SQLITE_OK)
+                LogPrintf("%s: %d; Failed to abort the transaction: %s\n", __func__, res, sqlite3_errstr(res));
+
+            ok = res == SQLITE_OK;
+        }
+
+        ReleaseConnectionLock();
+        return ok;
     }
 
     void SQLiteDatabase::InterruptQuery()
