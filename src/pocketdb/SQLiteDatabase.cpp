@@ -4,6 +4,7 @@
 
 #include "pocketdb/SQLiteDatabase.h"
 #include "pocketdb/SQLiteUri.h"
+#include "pocketdb/SQLiteDurability.h"
 #include "util/system.h"
 
 #include <vector>
@@ -305,6 +306,22 @@ namespace PocketDb
                 string sync = gArgs.GetArg("-sqlsync", "normal");
                 if (sqlite3_exec(m_db, ("PRAGMA synchronous = " + sync + ";").c_str(), nullptr, nullptr, nullptr) != 0)
                     throw std::runtime_error("Failed apply synchronous = " + sync);
+
+                // Say out loud when the connection ends up weaker than FULL without
+                // WAL behind it. The values are read back from SQLite instead of
+                // trusting -sqlmode/-sqlsync: a filesystem that cannot do WAL
+                // silently downgrades journal_mode, and then -sqlsync=normal means
+                // something else than the user thinks it does. Main only, so the
+                // node says it once rather than once per write connection.
+                if (dbName == "main")
+                {
+                    const string effectiveMode = GetPragmaValue("journal_mode");
+                    const string effectiveSync = GetPragmaValue("synchronous");
+
+                    if (SQLiteWeakSynchronousWithoutWal(effectiveMode, effectiveSync))
+                        LogPrintf("PocketDb: WARNING: synchronous=%s with journal_mode=%s: committed transactions can be lost after a crash or a power "
+                            "failure. Use -sqlsync=full, or keep the default -sqlmode=wal\n", effectiveSync, effectiveMode);
+                }
 
                 // Deferred WAL checkpoint support: by default the WAL is checkpointed
                 // explicitly whenever its file reaches -sqlwalcap megabytes (instead
