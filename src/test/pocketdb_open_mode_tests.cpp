@@ -37,11 +37,54 @@ namespace pocketdb_open_mode_tests
         return db;
     }
 
-    // Raw exec on the connection's sqlite handle. Returns the sqlite result.
-    static int RawExec(SQLiteDatabase& db, const char* sql, char** err)
+    // Raw exec on the connection's sqlite handle.
+    //
+    // The error message is copied out and released inside the call. Handing a
+    // char** back to the test does two things wrong: the message has to be freed
+    // with sqlite3_free() and nobody did (a leak per failing statement, which is
+    // most of what these tests deliberately provoke), and a pointer that survives
+    // a call can be inspected against the wrong statement - sqlite3_exec only
+    // touches it when the statement fails, so a check placed after a later,
+    // successful call reports the earlier failure.
+    struct RawResult
     {
-        *err = nullptr;
-        return sqlite3_exec(db.m_db, sql, nullptr, nullptr, err);
+        int code = SQLITE_OK;
+        std::string message;
+
+        bool Ok() const { return code == SQLITE_OK; }
+    };
+
+    static RawResult RawExec(SQLiteDatabase& db, const char* sql)
+    {
+        RawResult result;
+        char* err = nullptr;
+
+        result.code = sqlite3_exec(db.m_db, sql, nullptr, nullptr, &err);
+
+        if (err != nullptr) {
+            result.message = err;
+            sqlite3_free(err);
+        }
+        return result;
+    }
+
+    // Reads the first column of the first row of a query; empty string when the
+    // query returns nothing. Used to confirm that writes made through a
+    // web-processor connection are really there afterwards.
+    static std::string RawScalar(SQLiteDatabase& db, const char* sql)
+    {
+        std::string value;
+        sqlite3_stmt* stmt = nullptr;
+
+        if (sqlite3_prepare_v2(db.m_db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                const auto* text = sqlite3_column_text(stmt, 0);
+                if (text != nullptr)
+                    value = reinterpret_cast<const char*>(text);
+            }
+            sqlite3_finalize(stmt);
+        }
+        return value;
     }
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_open_mode_tests, TestingSetup)
@@ -52,17 +95,23 @@ namespace pocketdb_open_mode_tests
     BOOST_AUTO_TEST_CASE(readonly_main_attached_web_writable)
     {
         auto db = OpenWebProcessorConnection();
-        char* err = nullptr;
 
-        // Writes to main must fail (readonly).
-        BOOST_CHECK_MESSAGE(
-            RawExec(*db, "INSERT INTO Last (TxId) VALUES (99999999);", &err) != SQLITE_OK,
-            "expected an error when writing to a read-only main database");
+        // Writes to main must fail (readonly), and with SQLite's own reason: an
+        // error here that is not "readonly" would mean the mode is broken in a
+        // different, less visible way (a missing schema, for example).
+        const RawResult mainWrite = RawExec(*db, "INSERT INTO Last (TxId) VALUES (99999999);");
+
+        BOOST_CHECK_MESSAGE(!mainWrite.Ok(),
+            "expected an error when writing to a read-only main database, got SQLITE_OK");
+        BOOST_CHECK_MESSAGE(mainWrite.message.find("readonly") != std::string::npos ||
+                            mainWrite.message.find("read-only") != std::string::npos,
+            "unexpected error for a write to read-only main: " << mainWrite.message);
 
         // Writes to the attached web database must succeed.
-        BOOST_CHECK_MESSAGE(
-            RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTest', 1);", &err) == SQLITE_OK,
-            "expected the attached web database to be writable");
+        const RawResult webWrite = RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTest', 1);");
+
+        BOOST_CHECK_MESSAGE(webWrite.Ok(),
+            "expected the attached web database to be writable: " << webWrite.message);
 
         db->DetachDatabase("web");
         db->Close();
@@ -76,23 +125,24 @@ namespace pocketdb_open_mode_tests
     BOOST_AUTO_TEST_CASE(web_write_does_not_block_main_connection)
     {
         auto db = OpenWebProcessorConnection();
-        char* err = nullptr;
 
         // Hold a write transaction on web.
-        BOOST_CHECK_MESSAGE(RawExec(*db, "BEGIN IMMEDIATE;", &err) == SQLITE_OK,
-                            "could not begin web transaction");
-        BOOST_CHECK_MESSAGE(
-            RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestHeld', 1);", &err) == SQLITE_OK,
-            "could not insert into web.System");
+        const RawResult begin = RawExec(*db, "BEGIN IMMEDIATE;");
+        BOOST_CHECK_MESSAGE(begin.Ok(), "could not begin web transaction: " << begin.message);
+
+        const RawResult insert = RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestHeld', 1);");
+        BOOST_CHECK_MESSAGE(insert.Ok(), "could not insert into web.System: " << insert.message);
 
         // The main (read-write) connection must be able to write while the web
         // transaction is held open. This is a real write path (PRAGMA user_version).
         BOOST_CHECK_NO_THROW(SystemRepoInst.SetDbVersion(424242));
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), 424242);
 
         // Release the web transaction and verify the row persisted.
-        BOOST_CHECK_MESSAGE(RawExec(*db, "COMMIT;", &err) == SQLITE_OK,
-                            "could not commit web transaction");
-        BOOST_CHECK(err == nullptr);
+        const RawResult commit = RawExec(*db, "COMMIT;");
+        BOOST_CHECK_MESSAGE(commit.Ok(), "could not commit web transaction: " << commit.message);
+        BOOST_CHECK_EQUAL(RawScalar(*db,
+            "SELECT Value FROM web.System WHERE Key = 'OpenModeTestHeld';"), "1");
 
         db->DetachDatabase("web");
         db->Close();
@@ -107,10 +157,10 @@ namespace pocketdb_open_mode_tests
         auto db = std::make_shared<SQLiteDatabase>(OpenMode::ReadOnlyMain);
         db->Init((GetDataDir() / "pocketdb").string(), "main");
         db->AttachDatabase("web");
-        char* err = nullptr;
 
-        BOOST_CHECK_MESSAGE(
-            RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestRO', 1);", &err) != SQLITE_OK,
+        const RawResult write = RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestRO', 1);");
+
+        BOOST_CHECK_MESSAGE(!write.Ok(),
             "plain read-only mode must make the attached web database read-only too");
 
         db->DetachDatabase("web");
@@ -127,10 +177,12 @@ namespace pocketdb_open_mode_tests
         BOOST_CHECK_NO_THROW(SystemRepoInst.SetDbVersion(424243));
 
         auto db = OpenWebProcessorConnection();
-        char* err = nullptr;
-        BOOST_CHECK_MESSAGE(
-            RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestSanity', 1);", &err) == SQLITE_OK,
-            "web writes must keep working with the main connection idle");
+
+        const RawResult write = RawExec(*db, "INSERT INTO web.System (Key, Value) VALUES ('OpenModeTestSanity', 1);");
+        BOOST_CHECK_MESSAGE(write.Ok(),
+            "web writes must keep working with the main connection idle: " << write.message);
+        BOOST_CHECK_EQUAL(RawScalar(*db,
+            "SELECT Value FROM web.System WHERE Key = 'OpenModeTestSanity';"), "1");
 
         db->DetachDatabase("web");
         db->Close();
