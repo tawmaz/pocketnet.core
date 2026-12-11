@@ -31,27 +31,51 @@ namespace PocketDb
     // propagate to the outer caller which owns the transaction and aborts it on
     // failure (this also guarantees exactly one fsync per block/height).
     //
-    // g_outer_tx_depth is thread-local: the PocketDb write-side is accessed from
-    // a small number of threads (chain connect, WebPostProcessor, the
-    // Pocketnet-RPC worker threads) and only the sync-path threads ever open an
-    // outer transaction. Read-only callers always take the normal path.
-    inline thread_local int g_outer_tx_depth = 0;
+    // The depth is thread-local, because the guard it belongs to is a stack object
+    // of the calling thread, and per connection, because that is what it describes:
+    // an outer transaction is a property of a SQLiteDatabase, not of a thread.
+    // Keying it on the thread alone made a repository bound to a *different*
+    // connection join an outer transaction it was not part of - skipping both its
+    // own begin/commit and its own m_connection_mutex, on a connection nobody had
+    // locked. Only the sync-path threads ever open an outer transaction, and
+    // read-only callers always take the normal path.
+    inline thread_local std::unordered_map<const SQLiteDatabase*, int> g_outer_tx_depth;
 
+    // Whether this thread is inside an outer transaction on this connection.
+    inline bool InOuterTransaction(const SQLiteDatabase& db)
+    {
+        const auto entry = g_outer_tx_depth.find(&db);
+        return entry != g_outer_tx_depth.end() && entry->second > 0;
+    }
+
+    // Whether this thread is inside an outer transaction on any connection. Held
+    // open for callers that only want to know that batching is in progress; the
+    // transaction itself is always per connection.
     inline bool InOuterTransaction()
     {
-        return g_outer_tx_depth > 0;
+        for (const auto& entry : g_outer_tx_depth)
+        {
+            if (entry.second > 0)
+                return true;
+        }
+        return false;
     }
 
     class OuterTransaction
     {
     public:
-        // Joins an already-open outer transaction on this thread if one exists.
+        // Joins an already-open outer transaction on this connection if one
+        // exists. An outer transaction on a *different* connection is not joined:
+        // that connection needs its own begin/commit and its own lock. Holding
+        // outer transactions on two connections at once is allowed, as long as the
+        // order in which the two are taken and released stays consistent between
+        // code paths, or the two can deadlock each other.
         explicit OuterTransaction(SQLiteDatabase& db) : m_db(db), m_nested(false), m_committed(false)
         {
-            if (g_outer_tx_depth > 0)
+            if (InOuterTransaction(db))
             {
                 m_nested = true;
-                g_outer_tx_depth++;
+                ++g_outer_tx_depth[&db];
                 return;
             }
             if (!m_db.BeginTransaction())
@@ -62,22 +86,26 @@ namespace PocketDb
                 m_db.AbortTransaction();
                 throw std::runtime_error("OuterTransaction: failed to begin transaction");
             }
-            g_outer_tx_depth++;
+            ++g_outer_tx_depth[&db];
         }
 
         ~OuterTransaction()
         {
-            if (m_nested)
+            auto entry = g_outer_tx_depth.find(&m_db);
+            if (entry != g_outer_tx_depth.end())
             {
-                g_outer_tx_depth--;
-                return;
+                if (--entry->second <= 0)
+                    g_outer_tx_depth.erase(entry);
             }
+
+            if (m_nested)
+                return;
+
             // Also covers a Commit() that threw: Commit() has already rolled the
             // work back by then, and AbortTransaction() on a connection whose
             // transaction is closed does nothing, so this is a no-op there.
             if (!m_committed)
                 m_db.AbortTransaction();
-            g_outer_tx_depth--;
         }
 
         // Commits the outer transaction.
@@ -153,7 +181,7 @@ namespace PocketDb
         template<typename T>
         void SqlTransaction(const string& func, T execute)
         {
-            if (InOuterTransaction())
+            if (InOuterTransaction(m_database))
             {
                 execute();
                 return;
@@ -197,7 +225,7 @@ namespace PocketDb
         // Timeouted for ReadOnly connections
         void SqlTransaction(const string& func, const function<Stmt&()>& prepare, const function<void(Stmt&)>& execute)
         {
-            if (InOuterTransaction())
+            if (InOuterTransaction(m_database))
             {
                 execute(prepare());
                 return;

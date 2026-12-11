@@ -95,6 +95,26 @@ namespace pocketdb_transaction_tests
             SQLITE_OK);
     }
 
+    static int CountTableRows(SQLiteDatabase& db, const string& table)
+    {
+        sqlite3_stmt* stmt = nullptr;
+        int rows = -1;
+
+        if (sqlite3_prepare_v2(db.m_db, ("SELECT COUNT(*) FROM " + table + ";").c_str(), -1, &stmt, nullptr) == SQLITE_OK)
+        {
+            if (sqlite3_step(stmt) == SQLITE_ROW)
+                rows = sqlite3_column_int(stmt, 0);
+            sqlite3_finalize(stmt);
+        }
+        return rows;
+    }
+
+    static bool ConnectionLockFree(SQLiteDatabase& db)
+    {
+        std::unique_lock<std::mutex> lock(db.m_connection_mutex, std::try_to_lock);
+        return lock.owns_lock();
+    }
+
     // Makes the next COMMIT fail.
     //
     // sqlite3_commit_hook() is the one documented way to fail a COMMIT on demand:
@@ -405,6 +425,82 @@ namespace pocketdb_transaction_tests
         }
 
         BOOST_CHECK_EQUAL(CountCommitTestRows(), 0);
+    }
+
+    // 12. The nesting depth describes a connection, not a thread. A repository
+    //     bound to a different database must not join an outer transaction opened
+    //     on another one: it needs its own begin/commit and its own lock, and an
+    //     exception from its work has to roll its own work back.
+    //     Before the fix the depth was a single per-thread counter, so the call
+    //     below ran on the second connection with no transaction and no lock at
+    //     all - and its insert survived in autocommit even though the test fails.
+    BOOST_AUTO_TEST_CASE(outer_transaction_depth_is_per_connection)
+    {
+        // The scratch table is shared with the commit-failure tests above; the
+        // suite does not promise an order, so it is cleared here as well.
+        CreateCommitTestTable();
+        ClearCommitTestTable();
+
+        auto other = std::make_shared<SQLiteDatabase>(false);
+        other->Init((GetDataDir() / "pocketdb").string(), "r03test");
+        BOOST_CHECK_EQUAL(sqlite3_exec(other->m_db, "CREATE TABLE IF NOT EXISTS t (v INTEGER);",
+                                       nullptr, nullptr, nullptr), SQLITE_OK);
+
+        TestRepository repoA(SQLiteDbInst);
+        TestRepository repoB(*other);
+
+        BOOST_CHECK(!InOuterTransaction(SQLiteDbInst));
+        BOOST_CHECK(!InOuterTransaction(*other));
+        BOOST_CHECK(ConnectionLockFree(*other));
+
+        bool propagated = false;
+        try
+        {
+            OuterTransaction outer(SQLiteDbInst);
+
+            // This connection is inside its outer transaction...
+            BOOST_CHECK(InOuterTransaction(SQLiteDbInst));
+            // ...the other one is not, however the thread feels about it.
+            BOOST_CHECK_MESSAGE(!InOuterTransaction(*other),
+                "an outer transaction on another connection was reported as nesting");
+
+            repoA.RunSqlTransaction("test.perconn.a", [&]() { InsertCommitTestRow(777010); });
+
+            // B's work fails halfway, so B's own transaction has to be rolled back.
+            repoB.RunSqlTransaction("test.perconn.b", [&]() {
+                BOOST_CHECK_EQUAL(sqlite3_exec(other->m_db, "INSERT INTO t (v) VALUES (1);",
+                                               nullptr, nullptr, nullptr), SQLITE_OK);
+                throw std::runtime_error("b boom");
+            });
+
+            BOOST_CHECK_MESSAGE(false, "expected the exception from the second connection to propagate");
+        }
+        catch (const UniValue& ex)
+        {
+            // SqlTransaction rethrows repository failures as a JSON error value,
+            // which is not derived from std::exception.
+            propagated = ex.write().find("b boom") != std::string::npos ||
+                         ex.write().find("test.perconn.b") != std::string::npos;
+        }
+        catch (const std::exception& ex)
+        {
+            propagated = std::string(ex.what()).find("b boom") != std::string::npos ||
+                         std::string(ex.what()).find("test.perconn.b") != std::string::npos;
+        }
+
+        BOOST_CHECK_MESSAGE(propagated, "the failure of the second connection's work was not reported");
+
+        // B rolled its own transaction back, so its insert is gone.
+        BOOST_CHECK_EQUAL(CountTableRows(*other, "t"), 0);
+
+        // Both connections are usable afterwards: no leaked lock, no nesting left
+        // over, and A's failed work rolled back too.
+        BOOST_CHECK(!InOuterTransaction());
+        BOOST_CHECK(MutexAvailable());
+        BOOST_CHECK(ConnectionLockFree(*other));
+        BOOST_CHECK_EQUAL(CountCommitTestRows(), 0);
+
+        other->Close();
     }
 
     BOOST_AUTO_TEST_SUITE_END()
