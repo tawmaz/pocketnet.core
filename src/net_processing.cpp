@@ -112,9 +112,12 @@ static const int MAX_BLOCKTXN_DEPTH = 10;
  *  degree of disordering of blocks on disk (which make reindexing and pruning harder). We'll probably
  *  want to make this a per-peer adaptive value at some point. */
 static const unsigned int BLOCK_DOWNLOAD_WINDOW = 1024;
-/** Block download timeout base, expressed in millionths of the block interval (i.e. 10 min) */
+/** Block download timeout base, expressed in millionths of the block interval.
+ *  Pocketcoin's block interval is 60s (see nPowTargetSpacing), so this is
+ *  4000000 * 60s / 1e6 = 4 min, not the 10 min the upstream comment implies. */
 static const int64_t BLOCK_DOWNLOAD_TIMEOUT_BASE = 4000000;
-/** Additional block download timeout per parallel downloading peer (i.e. 5 min) */
+/** Additional block download timeout per parallel downloading peer:
+ *  500000 * 60s / 1e6 = 30s added for every other peer already downloading. */
 static const int64_t BLOCK_DOWNLOAD_TIMEOUT_PER_PEER = 500000;
 /** Maximum number of headers to announce when relaying blocks with headers message.*/
 static const unsigned int MAX_BLOCKS_TO_ANNOUNCE = 8;
