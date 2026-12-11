@@ -31,7 +31,15 @@ namespace pocketdb_uri_tests
 {
     using namespace PocketDb;
 
-    BOOST_FIXTURE_TEST_SUITE(pocketdb_uri_tests, BasicTestingSetup)
+    // TestingSetup, not BasicTestingSetup, even though these tests only need a
+    // data directory: the fixture is what shuts the SQLite library down again
+    // (~TestingSetup -> SQLiteDbInst.Cleanup() -> sqlite3_shutdown()). Opening a
+    // connection leaves the library initialized, and the next suite's fixture then
+    // fails in PocketDb::InitSQLite with "Failed to configure serialized
+    // threading mode", because sqlite3_config() refuses to run once the library is
+    // in use. Every other SQLite-using suite here uses TestingSetup for the same
+    // reason.
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_uri_tests, TestingSetup)
 
     // 1. Ordinary paths must survive untouched, otherwise nothing opens.
     BOOST_AUTO_TEST_CASE(plain_paths_are_not_rewritten)

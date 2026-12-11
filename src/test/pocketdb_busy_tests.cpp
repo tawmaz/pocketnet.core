@@ -49,7 +49,12 @@ namespace pocketdb_busy_tests
         }
     }
 
-    BOOST_FIXTURE_TEST_SUITE(pocketdb_busy_tests, BasicTestingSetup)
+    // TestingSetup, not BasicTestingSetup: see the note in pocketdb_uri_tests.cpp.
+    // These tests open two raw connections of their own, so the fixture has to be
+    // the one that shuts the SQLite library down again - otherwise the suite that
+    // runs next fails in PocketDb::InitSQLite with "Failed to configure serialized
+    // threading mode".
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_busy_tests, TestingSetup)
 
     // 1. A write that loses the race against another connection's open write
     //    transaction must surface as a typed busy error, and the same write must
