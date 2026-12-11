@@ -109,6 +109,14 @@ namespace PocketDb
         //   CommitTransaction()/AbortTransaction() commit or roll back and
         //   release the lock if - and only if - this thread owns it. They are
         //   safe to call unconditionally from error paths.
+        //
+        //   CommitTransaction() keeps the lock when the COMMIT itself failed,
+        //   because SQLite leaves the transaction open in that case: the
+        //   connection still belongs to this thread and the work still has to be
+        //   rolled back, which only its owner may do. A caller that sees false
+        //   must therefore call AbortTransaction() (or throw and let a guard do
+        //   it); ignoring false here would leave a write transaction open - and
+        //   the connection locked - for the rest of the process.
         bool BeginTransaction();
 
         bool CommitTransaction();

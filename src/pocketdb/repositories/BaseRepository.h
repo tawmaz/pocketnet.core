@@ -12,6 +12,7 @@
 
 #include "shutdown.h"
 #include "pocketdb/SQLiteDatabase.h"
+#include "pocketdb/SQLiteError.h"
 #include "pocketdb/helpers/TransactionHelper.h"
 #include "pocketdb/stmt.h"
 
@@ -71,18 +72,45 @@ namespace PocketDb
                 g_outer_tx_depth--;
                 return;
             }
+            // Also covers a Commit() that threw: Commit() has already rolled the
+            // work back by then, and AbortTransaction() on a connection whose
+            // transaction is closed does nothing, so this is a no-op there.
             if (!m_committed)
                 m_db.AbortTransaction();
             g_outer_tx_depth--;
         }
 
-        // Normal path: commit the outer transaction. Must not throw.
+        // Commits the outer transaction.
+        //
+        // Throws when SQLite refused the COMMIT. The caller owns everything this
+        // transaction carried - a block's social data, a whole web height - and a
+        // refused COMMIT means none of it is durable: returning normally would
+        // accept the block, or advance the web height, on top of a write that is
+        // not there. The SQLite result code travels with the exception so the
+        // indexing path can tell "the lock was busy, retry" from "reject".
         void Commit()
         {
             if (m_nested)
                 return;   // nested: the outermost guard owns the commit
-            m_db.CommitTransaction();
-            m_committed = true;
+
+            if (m_db.CommitTransaction())
+            {
+                m_committed = true;
+                return;
+            }
+
+            // CommitTransaction() deliberately keeps the connection on this path:
+            // SQLite left the transaction open, and only its owning thread may roll
+            // it back. Leaving it open would keep a write lock on the database and
+            // pin the WAL against the -sqlwalcap checkpoint until something else
+            // came along to notice, so roll it back before reporting the failure.
+            const int code = m_db.LastTransactionError();
+            const string reason = m_db.LastTransactionErrorMessage();
+
+            m_db.AbortTransaction();
+
+            throw SQLiteErrorException(code, strprintf("OuterTransaction: failed to commit transaction: %s",
+                reason.empty() ? sqlite3_errstr(code) : reason));
         }
 
     private:
@@ -140,7 +168,13 @@ namespace PocketDb
                 execute();
                 
                 if (!m_database.CommitTransaction())
-                    throw JSONError(500, strprintf("%s: can't commit transaction\n", func));
+                {
+                    // Carry the SQLite result code: a refused COMMIT is the one
+                    // failure here that says nothing about what SQLite thought it
+                    // was doing, and it decides whether the caller may retry.
+                    throw JSONError(500, strprintf("%s: can't commit transaction (sqlite %d: %s)\n", func,
+                        m_database.LastTransactionError(), m_database.LastTransactionErrorMessage()));
+                }
 
                 int64_t nTime2 = GetTimeMicros();
 
@@ -206,7 +240,13 @@ namespace PocketDb
                 }
                 
                 if (!m_database.CommitTransaction())
-                    throw JSONError(500, strprintf("%s: can't commit transaction\n", func));
+                {
+                    // Carry the SQLite result code: a refused COMMIT is the one
+                    // failure here that says nothing about what SQLite thought it
+                    // was doing, and it decides whether the caller may retry.
+                    throw JSONError(500, strprintf("%s: can't commit transaction (sqlite %d: %s)\n", func,
+                        m_database.LastTransactionError(), m_database.LastTransactionErrorMessage()));
+                }
 
                 int64_t nTime2 = GetTimeMicros();
                 BenchLog(func, 0.001 * (nTime2 - nTime1));

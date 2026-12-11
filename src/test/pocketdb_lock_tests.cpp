@@ -61,6 +61,33 @@ namespace pocketdb_lock_tests
         return db.m_db && sqlite3_get_autocommit(db.m_db) == 0;
     }
 
+    // Makes the next COMMIT on a connection fail. sqlite3_commit_hook() is the one
+    // documented way to fail a COMMIT on demand: when the hook returns non-zero
+    // SQLite turns the COMMIT into a ROLLBACK and the statement returns
+    // SQLITE_CONSTRAINT_COMMITHOOK. The hook is removed on destruction, so a
+    // failing COMMIT can never leak into the tests that follow.
+    class FailingCommit
+    {
+    public:
+        explicit FailingCommit(SQLiteDatabase& db) : m_db(db)
+        {
+            m_previous = sqlite3_commit_hook(db.m_db, +[](void*) -> int { return 1; }, nullptr);
+        }
+
+        ~FailingCommit()
+        {
+            sqlite3_commit_hook(m_db.m_db,
+                reinterpret_cast<int (*)(void*)>(m_previous), nullptr);
+        }
+
+        FailingCommit(const FailingCommit&) = delete;
+        FailingCommit& operator=(const FailingCommit&) = delete;
+
+    private:
+        SQLiteDatabase& m_db;
+        void* m_previous{nullptr};
+    };
+
     BOOST_FIXTURE_TEST_SUITE(pocketdb_lock_tests, TestingSetup)
 
     // 1. A failed BEGIN on a closed connection must not leave the connection
@@ -207,6 +234,58 @@ namespace pocketdb_lock_tests
         BOOST_CHECK_EQUAL(sqlite3_step(stmt), SQLITE_ROW);
         BOOST_CHECK_EQUAL(sqlite3_column_int(stmt, 0), 1);
         sqlite3_finalize(stmt);
+
+        db->Close();
+    }
+
+    // 7. A COMMIT that SQLite refuses leaves the connection to its owner. The
+    //    caller still has to finish the transaction, and only the thread that owns
+    //    the connection may do that, so the mutex must stay locked: releasing it
+    //    on a failed COMMIT turned every AbortTransaction() in an error path into
+    //    a no-op and left an open transaction on a connection that looked free.
+    //
+    //    The failure is produced with a commit hook (returning non-zero turns the
+    //    COMMIT into a ROLLBACK and makes the statement fail), which is the one
+    //    documented way to fail a COMMIT on demand.
+    BOOST_AUTO_TEST_CASE(failed_commit_keeps_the_connection_for_rollback)
+    {
+        auto db = OpenTestConnection();
+
+        {
+            FailingCommit failCommit(*db);
+
+            BOOST_CHECK(db->BeginTransaction());
+            BOOST_CHECK_EQUAL(sqlite3_exec(db->m_db, "INSERT INTO t (v) VALUES (3);",
+                                           nullptr, nullptr, nullptr), SQLITE_OK);
+
+            BOOST_CHECK(!db->CommitTransaction());
+            // The extended code (SQLITE_CONSTRAINT_COMMITHOOK) is collapsed to its
+            // primary code by sqlite3_exec().
+            BOOST_CHECK_EQUAL(db->LastTransactionError(), SQLITE_CONSTRAINT);
+            BOOST_CHECK_MESSAGE(!ConnectionLockFree(*db),
+                "a failed COMMIT released the connection although the transaction was still the caller's");
+
+            // The commit hook turned the COMMIT into a ROLLBACK, so there is no
+            // work left to discard - but the connection is still the caller's, and
+            // finishing with it is what releases the lock.
+            BOOST_CHECK(!db->AbortTransaction());
+            BOOST_CHECK(!InTransaction(*db));
+            BOOST_CHECK(ConnectionLockFree(*db));
+        }
+
+        // Nothing was committed...
+        sqlite3_stmt* stmt = nullptr;
+        BOOST_CHECK_EQUAL(sqlite3_prepare_v2(db->m_db, "SELECT COUNT(*) FROM t;", -1, &stmt, nullptr), SQLITE_OK);
+        BOOST_CHECK_EQUAL(sqlite3_step(stmt), SQLITE_ROW);
+        BOOST_CHECK_EQUAL(sqlite3_column_int(stmt, 0), 0);
+        sqlite3_finalize(stmt);
+
+        // ...and the connection is usable again.
+        BOOST_CHECK(db->BeginTransaction());
+        BOOST_CHECK_EQUAL(sqlite3_exec(db->m_db, "INSERT INTO t (v) VALUES (4);",
+                                       nullptr, nullptr, nullptr), SQLITE_OK);
+        BOOST_CHECK(db->CommitTransaction());
+        BOOST_CHECK(ConnectionLockFree(*db));
 
         db->Close();
     }

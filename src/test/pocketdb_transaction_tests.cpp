@@ -20,9 +20,10 @@
 //
 // These tests exercise the global PocketDb connection (the same write
 // connection the daemon uses), which is initialized by TestingSetup. No extra
-// connections are opened and no direct sqlite3 calls are made, so the
-// serialized-mode configuration performed by InitSQLite/Cleanup stays valid
-// for the surrounding test suite.
+// connections are opened, so the serialized-mode configuration performed by
+// InitSQLite/Cleanup stays valid for the surrounding test suite. The
+// commit-failure tests do call sqlite3 directly (a scratch table and a temporary
+// commit hook, both restored on scope exit).
 
 namespace pocketdb_transaction_tests
 {
@@ -57,6 +58,70 @@ namespace pocketdb_transaction_tests
         std::unique_lock<std::mutex> lock(SQLiteDbInst.m_connection_mutex, std::try_to_lock);
         return lock.owns_lock();
     }
+
+    // A scratch table for the commit-failure tests below, so that they do not have
+    // to depend on the schema of a real table.
+    static void CreateCommitTestTable()
+    {
+        BOOST_CHECK_EQUAL(sqlite3_exec(SQLiteDbInst.m_db,
+            "CREATE TABLE IF NOT EXISTS CommitFailureTest (v INTEGER);", nullptr, nullptr, nullptr),
+            SQLITE_OK);
+    }
+
+    static void InsertCommitTestRow(int value)
+    {
+        BOOST_CHECK_EQUAL(sqlite3_exec(SQLiteDbInst.m_db,
+            ("INSERT INTO CommitFailureTest (v) VALUES (" + std::to_string(value) + ");").c_str(),
+            nullptr, nullptr, nullptr), SQLITE_OK);
+    }
+
+    static int CountCommitTestRows()
+    {
+        sqlite3_stmt* stmt = nullptr;
+        int rows = -1;
+
+        if (sqlite3_prepare_v2(SQLiteDbInst.m_db, "SELECT COUNT(*) FROM CommitFailureTest;", -1, &stmt, nullptr) == SQLITE_OK)
+        {
+            if (sqlite3_step(stmt) == SQLITE_ROW)
+                rows = sqlite3_column_int(stmt, 0);
+            sqlite3_finalize(stmt);
+        }
+        return rows;
+    }
+
+    static void ClearCommitTestTable()
+    {
+        BOOST_CHECK_EQUAL(sqlite3_exec(SQLiteDbInst.m_db, "DELETE FROM CommitFailureTest;", nullptr, nullptr, nullptr),
+            SQLITE_OK);
+    }
+
+    // Makes the next COMMIT fail.
+    //
+    // sqlite3_commit_hook() is the one documented way to fail a COMMIT on demand:
+    // when the hook returns non-zero SQLite turns the COMMIT into a ROLLBACK and
+    // the statement returns SQLITE_CONSTRAINT_COMMITHOOK. The hook is removed on
+    // destruction, including when a test aborts early, so a failing COMMIT can
+    // never leak into the tests that follow.
+    class FailingCommit
+    {
+    public:
+        explicit FailingCommit(sqlite3* db) : m_db(db)
+        {
+            m_previous = sqlite3_commit_hook(db, +[](void*) -> int { return 1; }, nullptr);
+        }
+
+        ~FailingCommit()
+        {
+            sqlite3_commit_hook(m_db, reinterpret_cast<int (*)(void*)>(m_previous), nullptr);
+        }
+
+        FailingCommit(const FailingCommit&) = delete;
+        FailingCommit& operator=(const FailingCommit&) = delete;
+
+    private:
+        sqlite3* m_db;
+        void* m_previous{nullptr};
+    };
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_transaction_tests, TestingSetup)
 
@@ -248,6 +313,98 @@ namespace pocketdb_transaction_tests
         // outer transaction aborted on exception; mutex released; depth back to 0
         BOOST_CHECK(MutexAvailable());
         BOOST_CHECK(!InOuterTransaction());
+    }
+
+    // 10. A COMMIT that SQLite refuses must not be reported as success. The
+    //     caller of Commit() owns everything the transaction carried - a block's
+    //     social data, a whole web height - so a silent "success" there accepts a
+    //     block on top of a write that is not durable.
+    BOOST_AUTO_TEST_CASE(outer_transaction_commit_failure_throws)
+    {
+        CreateCommitTestTable();
+        ClearCommitTestTable();
+
+        {
+            FailingCommit failCommit(SQLiteDbInst.m_db);
+
+            OuterTransaction outer(SQLiteDbInst);
+            // The hook only runs for a transaction that changes the database.
+            InsertCommitTestRow(777001);
+
+            int code = SQLITE_OK;
+            bool threw = false;
+            try
+            {
+                outer.Commit();
+            }
+            catch (const SQLiteErrorException& ex)
+            {
+                threw = true;
+                code = ex.Code();
+                // A refused COMMIT is not lock contention: the indexing path must
+                // not spend its retries on it.
+                BOOST_CHECK(!ex.IsLockContention());
+                BOOST_CHECK(std::string(ex.what()).find("failed to commit") != std::string::npos);
+            }
+
+            BOOST_CHECK_MESSAGE(threw, "Commit() returned normally although SQLite refused the COMMIT");
+            BOOST_CHECK_EQUAL(code, SQLITE_CONSTRAINT);
+        }
+
+        // The guard is gone: nesting depth back to zero, connection free.
+        BOOST_CHECK(!InOuterTransaction());
+        BOOST_CHECK(MutexAvailable());
+
+        // The work is not durable.
+        BOOST_CHECK_EQUAL(CountCommitTestRows(), 0);
+
+        // And the connection still works: the failed COMMIT did not leave it
+        // wedged, so the next transaction commits normally.
+        OuterTransaction retry(SQLiteDbInst);
+        InsertCommitTestRow(777002);
+        BOOST_CHECK_NO_THROW(retry.Commit());
+        BOOST_CHECK_EQUAL(CountCommitTestRows(), 1);
+
+        BOOST_CHECK(MutexAvailable());
+    }
+
+    // 11. The same failure seen from the connection's side: SQLite refused the
+    //     COMMIT, so the connection is still the caller's to finish with.
+    //     CommitTransaction() keeps the mutex in that case - releasing it would
+    //     leave the transaction open on a connection that looks free, which is how
+    //     a write transaction ends up pinning the WAL until the next writer
+    //     happens to notice it.
+    BOOST_AUTO_TEST_CASE(failed_commit_keeps_the_connection_for_the_owner)
+    {
+        CreateCommitTestTable();
+        ClearCommitTestTable();
+
+        {
+            FailingCommit failCommit(SQLiteDbInst.m_db);
+
+            BOOST_CHECK(SQLiteDbInst.BeginTransaction());
+            InsertCommitTestRow(777003);
+
+            BOOST_CHECK(!SQLiteDbInst.CommitTransaction());
+            // The extended code (SQLITE_CONSTRAINT_COMMITHOOK) is collapsed to its
+            // primary code by sqlite3_exec(), which is what the transaction helper
+            // reports.
+            BOOST_CHECK_EQUAL(SQLiteDbInst.LastTransactionError(), SQLITE_CONSTRAINT);
+            BOOST_CHECK(!SQLiteDbInst.LastTransactionErrorMessage().empty());
+
+            BOOST_CHECK_MESSAGE(!MutexAvailable(),
+                "a failed COMMIT released the connection although SQLite left the transaction open");
+
+            // The commit hook turned the COMMIT into a ROLLBACK, so there is
+            // nothing left to roll back here; what AbortTransaction() still has to
+            // do is hand the connection back to its owner.
+            BOOST_CHECK(!SQLiteDbInst.AbortTransaction());
+            BOOST_CHECK_MESSAGE(sqlite3_get_autocommit(SQLiteDbInst.m_db) != 0,
+                "the transaction was still open after AbortTransaction()");
+            BOOST_CHECK(MutexAvailable());
+        }
+
+        BOOST_CHECK_EQUAL(CountCommitTestRows(), 0);
     }
 
     BOOST_AUTO_TEST_SUITE_END()

@@ -545,9 +545,14 @@ namespace PocketDb
                 LogPrintf("%s: %d; Failed to commit the transaction: %s\n", __func__, res, sqlite3_errstr(res));
 
             if (res == SQLITE_OK)
+            {
                 maybeCheckpoint();
-
-            ok = res == SQLITE_OK;
+                ok = true;
+                ReleaseConnectionLock();
+            }
+            // On failure the lock stays held: SQLite leaves the transaction open,
+            // so the owning thread still owns the connection and is the only
+            // thread that may roll the work back (see the contract above).
         }
         else
         {
@@ -555,9 +560,9 @@ namespace PocketDb
             // transaction was ended outside of this API. There is nothing to
             // commit, but this thread still owns the connection.
             m_last_tx_error = SQLITE_DONE;
+            ReleaseConnectionLock();
         }
 
-        ReleaseConnectionLock();
         return ok;
     }
 
