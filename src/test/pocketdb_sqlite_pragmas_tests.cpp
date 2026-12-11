@@ -19,8 +19,9 @@
 //   - the -sql* help text, which for these flags is the only documentation
 //     users get. Two of them described the wrong thing: -sqlsync was announced
 //     as setting the "journal mode" (that is -sqlmode), and -sqlcachesize was
-//     announced as per-connection memory although the code divides it across
-//     all connections.
+//     announced as per-connection memory although the code divided it across
+//     all connections. The cache is per-connection again now; the test pins
+//     the help text to the semantics the code actually implements.
 
 namespace pocketdb_sqlite_pragmas_tests
 {
@@ -101,11 +102,11 @@ namespace pocketdb_sqlite_pragmas_tests
         const std::string journal = entry_for("-sqlmode");
         BOOST_CHECK_MESSAGE(journal.find("journal mode") != std::string::npos, journal);
 
-        // -sqlcachesize is one budget shared by all connections, not per
-        // connection memory.
+        // -sqlcachesize is a fixed per-connection cache, not a shared budget
+        // divided across the RPC worker counts.
         const std::string cache = entry_for("-sqlcachesize");
-        BOOST_CHECK_MESSAGE(cache.find("Total") != std::string::npos, cache);
-        BOOST_CHECK_MESSAGE(cache.find("connections") != std::string::npos, cache);
+        BOOST_CHECK_MESSAGE(cache.find("per SQLite connection") != std::string::npos, cache);
+        BOOST_CHECK_MESSAGE(cache.find("Total") == std::string::npos, cache);
 
         // -sqltimeout feeds both sqlite3_busy_timeout() and the query watchdog.
         const std::string timeout = entry_for("-sqltimeout");

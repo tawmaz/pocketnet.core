@@ -13,7 +13,6 @@
 #include "validation.h"
 #include <node/ui_interface.h>
 #include "pocketdb/services/ChainPostProcessing.h"
-#include "httpserver.h"
 namespace PocketDb
 {
     static int dbActualVersion = 3;
@@ -349,21 +348,24 @@ namespace PocketDb
                     throw std::runtime_error("Failed apply temp_store_directory = " + tmpPath);
             }
 
-            // Cache size
-            int rpcMainThreads = std::max((long) gArgs.GetArg("-rpcthreads", DEFAULT_HTTP_THREADS), 1L);
-            int rpcPostThreads = std::max((long) gArgs.GetArg("-rpcpostthreads", DEFAULT_HTTP_POST_THREADS), 1L);
-            int rpcPublicThreads = std::max((long) gArgs.GetArg("-rpcpublicthreads", DEFAULT_HTTP_PUBLIC_THREADS), 1L);
-            int rpcStaticThreads = std::max((long) gArgs.GetArg("-rpcstaticthreads", DEFAULT_HTTP_STATIC_THREADS), 1L);
-            int rpcRestThreads = std::max((long) gArgs.GetArg("-rpcrestthreads", DEFAULT_HTTP_REST_THREADS), 1L);
-
-            // We calculate the average value for the cache of each connection based on all possible connections
-            // Negative value means that we use bytes, not pages (* -1)
-            // (3 * 2) is the number of connections that we consider as main (3 write connections x 2 to increase cache)
-            int cacheSize = (gArgs.GetArg("-sqlcachesize", 512) * 1024) / 
-                ((3 * 2) + rpcMainThreads + rpcPostThreads + rpcPublicThreads + rpcStaticThreads + rpcRestThreads) * -1;
-
-            if (!isReadOnlyConnect)
-                cacheSize = cacheSize * 2;
+            // Cache size: a fixed per-connection budget of -sqlcachesize
+            // megabytes, applied to every connection, read-only or write.
+            // A negative PRAGMA cache_size is in KiB, not pages, hence the
+            // negated kilobytes.
+            //
+            // This used to be a "total budget" divided across
+            // (6 + the RPC worker counts): the cache of every connection
+            // then shrank whenever a worker count grew (reducing rpcthreads
+            // to save memory quietly raised all caches), and the budget was
+            // never a real cap - it assumed three write connections x 2
+            // shares where the node has two write connections. A fixed
+            // per-connection cache is what the pragma actually controls, and
+            // it scales with the machine instead of fighting it: larger
+            // systems running with more RPC workers get proportionally more
+            // cache, one predictable share per connection. The worst-case
+            // total is connections x -sqlcachesize, a ceiling that SQLite
+            // fills lazily.
+            int cacheSize = static_cast<int>(gArgs.GetArg("-sqlcachesize", 100)) * -1024;
 
             string cmd = "PRAGMA cache_size = " + to_string(cacheSize) + ";";
             if (sqlite3_exec(m_db, cmd.c_str(), nullptr, nullptr, nullptr) != 0)

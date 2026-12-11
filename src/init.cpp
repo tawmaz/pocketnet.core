@@ -661,7 +661,7 @@ void SetupServerArgs(NodeContext& node)
     argsman.AddArg("-sqlsync", "Experimental: Set synchronous mode for SQLite connections (full|extra|normal|off, default: normal). Not the journal mode - see -sqlmode", ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqltimeout", strprintf("Timeout in seconds for SQLite write locks (busy timeout) and for read-only query execution (default: %ds)", 10), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqlsharedcache", strprintf("Experimental: Enable shared cache for sqlite connections (default: disabled)"), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
-    argsman.AddArg("-sqlcachesize", strprintf("Experimental: Total page-cache budget for SQLite in megabytes, shared out across all connections (write connections get twice the share, default: %d mb)", 512), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
+    argsman.AddArg("-sqlcachesize", strprintf("Experimental: page-cache size per SQLite connection in megabytes (default: %d mb)", 100), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqltempstore", strprintf("Experimental: Type of temporary storage (memory|file, default: memory)"), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqlwalcap", strprintf("Experimental: Run an explicit WAL checkpoint whenever the WAL file reaches N megabytes instead of after every commit (default: %d mb; 0 restores the built-in per-commit behavior)", 512), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
 
