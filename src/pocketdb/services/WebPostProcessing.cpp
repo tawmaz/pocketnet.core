@@ -33,12 +33,26 @@ namespace PocketServices
         // Run database
         auto dbBasePath = (GetDataDir() / "pocketdb").string();
 
-        // Open `main` read-only (URI mode=ro): the web processor only reads
-        // from it and writes to the attached `web` database. SQLite takes one
-        // write lock per connection covering ALL attached databases, so a
-        // plain read-write connection here would block the main indexing path
-        // on every height. A read-only `main` never contends; attached
-        // databases stay writable, so the web writes only lock web.sqlite3.
+        // Open `main` read-only (URI mode=ro) and keep the attached `web`
+        // database writable.
+        //
+        // SQLite locks per database file, and BEGIN TRANSACTION is deferred, so a
+        // connection only ever takes the write lock of the file it writes to: this
+        // worker reads main and writes web, so it does not hold the write lock of
+        // main.sqlite3 anyway. What mode=ro adds is a guarantee: an accidental
+        // write to main fails with SQLITE_READONLY instead of taking that lock, so
+        // main keeps exactly one writer - the block indexing path.
+        //
+        // Note that this worker already had a connection of its own before the
+        // open modes existed, so the connection is not what changed here: what
+        // changed is that a whole height is now one outer transaction instead of
+        // one transaction per section, which is what shortens the time the web
+        // database spends locked per height.
+        //
+        // The cost of mode=ro: a read-only WAL reader cannot create the -shm file,
+        // so it needs a read-write connection to main to be open. init.cpp keeps
+        // SQLiteDbInst open for the life of the node, which is what makes this
+        // mode usable here.
         sqliteDbInst = make_shared<SQLiteDatabase>(OpenMode::ReadOnlyMainWritableAttached);
         sqliteDbInst->Init(dbBasePath, "main");
         sqliteDbInst->AttachDatabase("web");
