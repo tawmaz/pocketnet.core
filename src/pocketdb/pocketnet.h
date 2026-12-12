@@ -48,7 +48,7 @@ namespace PocketDb
 namespace PocketServices
 {
     extern WebPostProcessor WebPostProcessorInst;
-    // extern WalController WalControllerInst;
+    extern WalController WalControllerInst;
 } // namespace PocketServices
 
 namespace PocketWeb

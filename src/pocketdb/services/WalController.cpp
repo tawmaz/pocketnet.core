@@ -1,25 +1,21 @@
-
 // Copyright (c) 2018-2022 The Pocketnet developers
 // Distributed under the Apache 2.0 software license, see the accompanying
 // https://www.apache.org/licenses/LICENSE-2.0
 
 #include "pocketdb/services/WalController.h"
+#include "util/system.h"
+
 #include <fs.h>
 
+#include <algorithm>
+
 namespace {
-    size_t GetFileSize(std::string path)
-    {
-        return fs::file_size(path);
-    }
-    
-    const static size_t MAX_WAL_BYTES_SIZE = 100242880;
-
-
-    bool TruncateWAL(PocketDb::SQLiteDatabase& connection)
-    {
-        auto ret = sqlite3_wal_checkpoint_v2(connection.m_db, nullptr, SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
-        return ret == SQLITE_OK;
-    }
+    // The dedicated connection only copies WAL frames back into the database
+    // files; it never serves queries. A small page cache is plenty, and it
+    // keeps the flush thread from holding a second full -sqlcachesize budget
+    // (Init() applies -sqlcachesize like every other connection; this resets
+    // that to 8 MB - cache_size is changeable at runtime).
+    const char* CHECKPOINT_CACHE_PRAGMA = "PRAGMA cache_size = -8192;";
 }
 
 namespace PocketServices
@@ -28,55 +24,72 @@ namespace PocketServices
 
     void WalController::Start(boost::thread_group& threadGroup)
     {
+        // Clamp: a zero or negative interval would turn the worker into a
+        // busy loop.
+        const int intervalSec = std::max<int64_t>(1, gArgs.GetArg("-sqlwalflush", 1));
+        interval = std::chrono::seconds(intervalSec);
+
+        const int64_t capMb = std::max<int64_t>(0, gArgs.GetArg("-sqlwalflushcap", 64));
+        walFlushCapBytes = static_cast<size_t>(capMb) * 1024 * 1024;
+
         shutdown = false;
         threadGroup.create_thread([this] { Worker(); });
     }
 
     void WalController::Stop()
     {
-        // Signal for complete all tasks
-        {
-            LOCK(_queue_mutex);
+        shutdown = true;
 
-            shutdown = true;
-            _queue_cond.notify_all();
-        }
-
-        // Wait all tasks completed
+        // The worker holds _running_mutex until it has closed the checkpoint
+        // connection; waiting here means the connection is gone before the
+        // rest of the shutdown touches the databases.
         LOCK(_running_mutex);
     }
 
     void WalController::Worker()
     {
-        LogPrintf("WalController: starting thread worker\n");
+        LogPrintf("WalController: starting worker (every %d s, flush at %zu bytes)\n",
+            (int)interval.count(), walFlushCapBytes);
 
         LOCK(_running_mutex);
 
         // Run database
         auto dbBasePath = (GetDataDir() / "pocketdb").string();
 
-        sqliteDbInst = make_shared<SQLiteDatabase>(false);
-        sqliteDbInst->Init(dbBasePath, "main");
-        sqliteDbInst->AttachDatabase("web");
+        try
+        {
+            sqliteDbInst = make_shared<SQLiteDatabase>(false);
+            sqliteDbInst->Init(dbBasePath, "main");
+            sqliteDbInst->AttachDatabase("web");
+        }
+        catch (const std::exception& e)
+        {
+            // A failed checkpoint connection must not take the node down:
+            // the commit-path -sqlwalcap checkpoints keep working without it.
+            LogPrintf("WalController: failed to open the checkpoint connection: %s\n", e.what());
+            sqliteDbInst = nullptr;
+            return;
+        }
 
-        webRepoInst = make_shared<WebRepository>(*sqliteDbInst, false);
+        // Shrink the checkpoint connection's page cache (see CHECKPOINT_CACHE_PRAGMA).
+        if (sqlite3_exec(sqliteDbInst->m_db, CHECKPOINT_CACHE_PRAGMA, nullptr, nullptr, nullptr) != SQLITE_OK)
+            LogPrintf("WalController: failed to apply %s\n", CHECKPOINT_CACHE_PRAGMA);
 
         // Start worker infinity loop
-        while (true)
-        { 
-            if (shutdown) break;
-            auto size = GetFileSize((GetDataDir()/"pocketdb/main.sqlite3-wal").string());
-            if (size > MAX_WAL_BYTES_SIZE) {
-                TruncateWAL(*sqliteDbInst);
-            }
-            UninterruptibleSleep(std::chrono::seconds(1));
+        while (!shutdown.load())
+        {
+            UninterruptibleSleep(interval);
+            if (shutdown.load())
+                break;
+
+            // A cap of 0 means "flush whenever there is a WAL at all".
+            const size_t wal = sqliteDbInst->GetWalFileSize();
+            if (wal > 0 && wal >= walFlushCapBytes)
+                sqliteDbInst->runCheckpoint("bg");
         }
 
         // Shutdown DB
         sqliteDbInst->m_connection_mutex.lock();
-
-        webRepoInst->Destroy();
-        webRepoInst = nullptr;
 
         sqliteDbInst->DetachDatabase("web");
         sqliteDbInst->Close();

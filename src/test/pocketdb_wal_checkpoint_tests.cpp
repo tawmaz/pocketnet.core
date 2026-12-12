@@ -236,4 +236,66 @@ namespace pocketdb_wal_checkpoint_tests
     }
 
     BOOST_AUTO_TEST_SUITE_END()
+
+    // The background WAL flush thread (-sqlwalflush): a dedicated connection
+    // checkpoints the WAL on its own schedule. The commit-path cap is left
+    // far away (512 mb), so the only checkpoint source in these tests is the
+    // thread itself.
+    struct WalFlushFixture : public TestingSetup
+    {
+        WalFlushFixture() : TestingSetup(CBaseChainParams::REGTEST,
+            {"-sqlwalcap=512", "-sqlwalflush=1", "-sqlwalflushcap=1"}) {}
+    };
+
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_flush_background, WalFlushFixture)
+
+    BOOST_AUTO_TEST_CASE(background_thread_checkpoints_the_wal)
+    {
+        PocketServices::WalController controller;
+        boost::thread_group threads;
+        controller.Start(threads);
+
+        // Grow the WAL past the 1 mb flush threshold.
+        int version = 0;
+        while (WalFileSize() < 1024 * 1024 && version < 4000)
+            CommitOneWrite(++version);
+
+        BOOST_REQUIRE_MESSAGE(WalFileSize() >= 1024 * 1024,
+            "the WAL never reached the flush threshold (" << WalFileSize()
+            << " bytes after " << version << " commits)");
+
+        // The thread wakes every second and no reader is in the way, so a
+        // TRUNCATE checkpoint can finish within a few seconds.
+        bool flushed = false;
+        for (int i = 0; i < 20 && !flushed; i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            flushed = WalFileSize() == 0;
+        }
+
+        BOOST_CHECK_MESSAGE(flushed,
+            "the background flush never truncated the WAL (" << WalFileSize() << " bytes left)");
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+
+        // Stop() blocks until the worker closed its checkpoint connection.
+        controller.Stop();
+        threads.join_all();
+    }
+
+    BOOST_AUTO_TEST_CASE(background_thread_stops_cleanly_without_writes)
+    {
+        // The thread must also exit promptly when the WAL stays empty -
+        // otherwise a shutdown could hang on it.
+        PocketServices::WalController controller;
+        boost::thread_group threads;
+        controller.Start(threads);
+
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        controller.Stop();
+        threads.join_all();
+
+        BOOST_CHECK(WalFileSize() == 0);
+    }
+
+    BOOST_AUTO_TEST_SUITE_END()
 }

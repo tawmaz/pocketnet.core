@@ -220,7 +220,7 @@ void Shutdown(NodeContext& node)
     Assert(node.args);
 
     PocketServices::WebPostProcessorInst.Stop();
-    // PocketServices::WalControllerInst.Stop();
+    PocketServices::WalControllerInst.Stop();
     gStatEngineInstance.Stop();
 
     if (notifyClientsThread) {
@@ -664,6 +664,8 @@ void SetupServerArgs(NodeContext& node)
     argsman.AddArg("-sqlcachesize", strprintf("Experimental: page-cache size per SQLite connection in megabytes (default: %d mb)", 100), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqltempstore", strprintf("Experimental: Type of temporary storage (memory|file, default: memory)"), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
     argsman.AddArg("-sqlwalcap", strprintf("Experimental: Run an explicit WAL checkpoint whenever the WAL file reaches N megabytes instead of after every commit (default: %d mb; 0 restores the built-in per-commit behavior)", 512), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
+    argsman.AddArg("-sqlwalflush", strprintf("Experimental: Run a background thread that wakes up every N seconds and checkpoints the PocketDb WAL once it reaches -sqlwalflushcap megabytes, keeping the checkpoint work off the commit path (default: %d = disabled; 1 = check every second)", 0), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
+    argsman.AddArg("-sqlwalflushcap", strprintf("Experimental: Total WAL size in megabytes (main + attached databases) that triggers the background flush thread; 0 flushes whenever the WAL is non-empty (default: %d mb; only used with -sqlwalflush)", 64), ArgsManager::ALLOW_ANY, OptionsCategory::SQLITE);
 
 #if HAVE_DECL_DAEMON
     argsman.AddArg("-daemon", "Run in the background as a daemon and accept commands", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
@@ -942,7 +944,12 @@ static void ThreadImport(ChainstateManager& chainman, const util::Ref& context, 
     if (args.GetBoolArg("-api", DEFAULT_API_ENABLE))
         PocketServices::WebPostProcessorInst.Start(threadGroup);
 
-    // PocketServices::WalControllerInst.Start(threadGroup);
+    // Background WAL flush thread (opt-in): checkpoints the PocketDb WAL from
+    // its own connection every -sqlwalflush seconds once it reaches
+    // -sqlwalflushcap megabytes, keeping checkpoint work off the commit path.
+    // Stop() is unconditional in Shutdown() and safe when never started.
+    if (args.GetArg("-sqlwalflush", 0) > 0)
+        PocketServices::WalControllerInst.Start(threadGroup);
 }
 
 static bool AppInitServers(const util::Ref& context, NodeContext& node)

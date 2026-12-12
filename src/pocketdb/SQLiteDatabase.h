@@ -60,8 +60,6 @@ namespace PocketDb
 
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);
-        size_t GetWalFileSize() const;
-        void runCheckpoint(const char* reason);
 
         // The thread that currently owns m_connection_mutex, following the
         // BeginTransaction() contract. Only the four transaction helpers touch
@@ -139,6 +137,17 @@ namespace PocketDb
         // Runs the explicit WAL checkpoint when the WAL file reaches the
         // configured cap. Read-only connections are a no-op.
         void maybeCheckpoint();
+
+        // Total WAL size in bytes over the main database and every attached
+        // database. Public for the background flush thread (WalController),
+        // which uses it to decide when the WAL is big enough to checkpoint.
+        size_t GetWalFileSize() const;
+
+        // Checkpoint the WAL (TRUNCATE mode, with a PASSIVE fallback when a
+        // reader holds the WAL open) and log the result under `reason`. Used
+        // by the commit-path cap (maybeCheckpoint), by Close(), and by the
+        // background flush thread (WalController, reason "bg").
+        void runCheckpoint(const char* reason);
     };
 
     typedef shared_ptr<SQLiteDatabase> SQLiteDatabaseRef;
