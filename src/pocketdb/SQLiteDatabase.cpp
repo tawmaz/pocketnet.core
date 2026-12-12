@@ -713,9 +713,15 @@ namespace PocketDb
             // pick the rest up.
             const int passive = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, nullptr, nullptr);
 
-            LogPrintf("PocketDb: WAL checkpoint (%s) busy - passive checkpoint %s, wal %zu -> %zu bytes "
-                      "(a reader holds the WAL open)\n",
-                reason, passive == SQLITE_OK ? "done" : "failed", walBefore, GetWalFileSize());
+            // Log the actual result codes, not just done/failed. A reader-BUSY on
+            // the backfill lock is reset to SQLITE_OK inside SQLite (walCheckpoint),
+            // so a non-OK `passive` here is a genuine error (I/O, NOMEM, interrupt)
+            // - and `ret` tells us why TRUNCATE bailed. The old "(a reader holds the
+            // WAL open)" wording was a guess and could be wrong.
+            LogPrintf("PocketDb: WAL checkpoint (%s) busy - truncate ret=%d (%s), passive ret=%d (%s), "
+                      "wal %zu -> %zu bytes\n",
+                reason, ret, sqlite3_errstr(ret), passive, sqlite3_errstr(passive),
+                walBefore, GetWalFileSize());
             return;
         }
 
