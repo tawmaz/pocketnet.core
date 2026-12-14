@@ -111,7 +111,11 @@ jobs:
               done > /source/memlog.txt 2>&1 ) &
             SAMPLER=$!
             # 1. PocketNet suite = THE GATE (v4 proved it: 24/24, ~8 min).
-            # First, so a gate failure doesn't waste time on the base suite.
+            # First, so a gate failure does not waste time on the base suite.
+            # (NO apostrophes anywhere in this script: the whole thing is one
+            # single-quoted bash -ec argument - a stray quote in a COMMENT
+            # still terminates it. Verified with bash -n on the FULL run
+            # block, not just the extracted inner script.)
             rc=0
             echo "::group::PocketNet functional suite (GATE)"
             (cd test/functional/pocketnet && timeout 5400 python3 test_runner.py) || rc=1
