@@ -203,7 +203,7 @@ namespace SimpleWeb {
 
         //timer = std::unique_ptr<asio::steady_timer>(new asio::steady_timer(socket->get_io_service()));
         timer = std::unique_ptr<asio::steady_timer>(new asio::steady_timer(GET_IO_SERVICE(socket)));
-        timer->expires_from_now(std::chrono::seconds(seconds));
+        timer->expires_at(std::chrono::steady_clock::now() + std::chrono::seconds(seconds));
         std::weak_ptr<Connection> connection_weak(this->shared_from_this()); // To avoid keeping Connection instance alive longer than needed
         timer->async_wait([connection_weak, use_timeout_idle](const error_code &ec) {
           if(!ec) {
@@ -220,12 +220,25 @@ namespace SimpleWeb {
       void cancel_timeout() noexcept {
         std::unique_lock<std::mutex> lock(timer_mutex);
         if(timer) {
-          error_code ec;
-          timer->cancel(ec);
+          timer->cancel();
         }
       }
 
-      asio::io_service::strand strand;
+      asio::io_context::strand strand;
+
+      // Boost 1.92 removed the single-arg strand::post/dispatch/defer overloads;
+      // the allocator-annotated replacements ignore the allocator argument.
+      // This helper keeps the post sites in this class version-agnostic - same
+      // BOOST_VERSION-conditional pattern the tree already uses for
+      // GET_IO_SERVICE above. (1.81/1.83: single-arg; 1.92+: two-arg.)
+      template <class F>
+      void post_to_strand(F&& f) {
+#if BOOST_VERSION >= 109200
+        strand.post(std::forward<F>(f), std::allocator<char>{});
+#else
+        strand.post(std::forward<F>(f));
+#endif
+      }
 
       class OutData {
       public:
@@ -241,7 +254,7 @@ namespace SimpleWeb {
 
       void send_from_queue() {
         auto self = this->shared_from_this();
-        strand.post([self]() {
+        post_to_strand([self]() {
           asio::async_write(*self->socket, self->send_queue.begin()->out_header->streambuf, self->strand.wrap([self](const error_code &ec, std::size_t /*bytes_transferred*/) {
             auto lock = self->handler_runner->continue_lock();
             if(!lock)
@@ -322,7 +335,7 @@ namespace SimpleWeb {
           out_header->put(static_cast<char>(length));
 
         auto self = this->shared_from_this();
-        strand.post([self, out_header, out_message, callback]() {
+        post_to_strand([self, out_header, out_message, callback]() {
           self->send_queue.emplace_back(out_header, out_message, callback);
           if(self->send_queue.size() == 1)
             self->send_from_queue();
@@ -431,12 +444,12 @@ namespace SimpleWeb {
     unsigned short bind() {
       asio::ip::tcp::endpoint endpoint;
       if(config.address.size() > 0)
-        endpoint = asio::ip::tcp::endpoint(asio::ip::address::from_string(config.address), config.port);
+        endpoint = asio::ip::tcp::endpoint(asio::ip::make_address(config.address), config.port);
       else
         endpoint = asio::ip::tcp::endpoint(asio::ip::tcp::v6(), config.port);
 
       if(!io_service) {
-        io_service = std::make_shared<asio::io_service>();
+        io_service = std::make_shared<asio::io_context>();
         internal_io_service = true;
       }
 
@@ -468,7 +481,7 @@ namespace SimpleWeb {
 
       if(internal_io_service) {
         if(io_service->stopped())
-          io_service->reset();
+          io_service->restart();
 
         // If thread_pool_size>1, start m_io_service.run() in (thread_pool_size-1) threads for thread-pooling
         threads.clear();
@@ -556,7 +569,7 @@ namespace SimpleWeb {
     }
 
     /// If you have your own asio::io_service, store its pointer here before running start().
-    std::shared_ptr<asio::io_service> io_service;
+    std::shared_ptr<asio::io_context> io_service;
 
   protected:
     bool internal_io_service = false;
