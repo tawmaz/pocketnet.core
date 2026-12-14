@@ -5,7 +5,11 @@
 #                  --with-incompatible-bdb) + unit suite (make check)
 #   windows-mingw  mingw-w64 cross-build via the depends system (headless,
 #                  NO_QT=1), cached depends tree
-#   macos-arm64    native build on Apple Silicon via depends (headless) + unit suite
+#   macos-arm64    native brew-based build on Apple Silicon (BDB 5.3.28,
+#                  OpenSSL 3.5.x, source-built libevent 2.1.13) + unit suite.
+#                  NOT depends: darwin.mk pins Xcode 12.2-era SDK provisioning
+#                  and native_biplist's URL is 410 Gone (upstream's macos jobs
+#                  fail the same way).
 #
 # Nightly functional tests live in nightly.yml (default branch, schedule trigger).
 #
@@ -50,7 +54,8 @@ jobs:
             apt-get install -y -q --no-install-recommends \
               git ca-certificates build-essential autoconf automake libtool pkg-config \
               autotools-dev libevent-dev libssl-dev libsqlite3-dev libzmq3-dev \
-              libboost-all-dev libdb5.3++-dev python3 bison
+              libboost-all-dev libdb5.3++-dev python3 bison bsdextrautils
+            # bsdextrautils: hexdump, required by configure with --enable-tests
             git config --global --add safe.directory /source
             ./autogen.sh
             # Handoff configure flags verbatim (+ --enable-tests for the unit suite)
@@ -111,6 +116,10 @@ jobs:
       - name: Configure + build
         run: |
           ./autogen.sh
+          # Modern mingw-w64 headers route boost::filesystem unique_path through
+          # BCrypt* — those symbols need -lbcrypt at link time (LIBS lands at the
+          # end of the link line; depends' config.site does not set LIBS).
+          LIBS=-lbcrypt \
           CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site \
             ./configure --without-gui --disable-bench --without-miniupnpc \
               --disable-shared --with-pic --enable-benchmark=no \
@@ -138,41 +147,65 @@ jobs:
             config.log
             src/config.log
           if-no-files-found: ignore
-
   macos-arm64:
     name: macos-arm64 (build + unit tests)
     runs-on: macos-15
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    timeout-minutes: 180
+    timeout-minutes: 150
+    # NOT the depends system: depends/hosts/darwin.mk pins Xcode 12.2 / SDK 11.0
+    # provisioning and native_biplist's source URL is 410 Gone — this is also why
+    # upstream's macOS jobs fail. Native brew build instead, matching the CT 240 /
+    # handoff library versions where possible (BDB 5.3.28, OpenSSL 3.5.x,
+    # libevent 2.1.13 built from source; boost from brew).
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install build tools
-        run: brew install autoconf automake libtool pkg-config
+      - name: Install dependencies (brew)
+        run: brew install autoconf automake libtool pkg-config boost berkeley-db@5 openssl@3
 
-      - name: Cache depends
-        id: cache-depends
-        uses: actions/cache@v4
-        with:
-          # depends output dir is named after the host triplet incl. SDK version,
-          # e.g. arm-apple-darwin24.5 - glob it
-          path: depends/*-apple-darwin*
-          key: mac-arm-depends-noqt-v1-${{ hashFiles('depends/Makefile', 'depends/funcs.mk', 'depends/packages/**/*.mk') }}
-          restore-keys: mac-arm-depends-noqt-
-
-      - name: "Build depends (headless, NO_QT=1)"
-        if: steps.cache-depends.outputs.cache-hit != 'true'
-        run: cd depends && make NO_QT=1 -j"$(sysctl -n hw.ncpu)"
+      - name: Build libevent 2.1.13-stable against brew openssl@3
+        run: |
+          set -e
+          # brew's libevent is built against openssl@4; this tree is proven with
+          # OpenSSL 3.5.x (CT 240), so build libevent from source against @3.
+          LE_VER=2.1.13-stable
+          SSL3=$(brew --prefix openssl@3)
+          export PKG_CONFIG_PATH="$SSL3/lib/pkgconfig"
+          export CPPFLAGS="-I$SSL3/include"
+          export LDFLAGS="-L$SSL3/lib"
+          curl -sSL "https://github.com/libevent/libevent/releases/download/release-$LE_VER/libevent-$LE_VER.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/libevent-$LE_VER"
+          ./configure --prefix="$RUNNER_TEMP/depot"
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          for pc in libevent.pc libevent_openssl.pc libevent_pthreads.pc; do
+            test -f "$RUNNER_TEMP/depot/lib/pkgconfig/$pc" || {
+              echo "MISSING pkg-config module: $pc"
+              ls -la "$RUNNER_TEMP/depot/lib/pkgconfig/" || true
+              exit 1
+            }
+          done
 
       - name: Configure + build + test
         run: |
+          set -e
+          DEPOT="$RUNNER_TEMP/depot"
+          SSL3=$(brew --prefix openssl@3)
+          BDB5=$(brew --prefix berkeley-db@5)
+          BREWP=$(brew --prefix)
+          export PKG_CONFIG_PATH="$DEPOT/lib/pkgconfig:$SSL3/lib/pkgconfig"
+          export CPPFLAGS="-I$DEPOT/include -I$SSL3/include -I$BDB5/include -I$BREWP/include"
+          export LDFLAGS="-L$DEPOT/lib -L$SSL3/lib -L$BDB5/lib -L$BREWP/lib"
+          # brew's berkeley-db@5 is keg-only and configure's brew auto-detect
+          # looks for the long-gone berkeley-db4 formula, so point it explicitly.
+          export BDB_CFLAGS="-I$BDB5/include"
+          export BDB_LIBS="-L$BDB5/lib -ldb_cxx"
           ./autogen.sh
-          DEPENDS_DIR=$(ls -dt depends/*-apple-darwin* | head -1)
-          CONFIG_SITE=$PWD/$DEPENDS_DIR/share/config.site \
-            ./configure --without-gui --disable-bench --without-miniupnpc \
-              --disable-shared --with-pic --enable-benchmark=no \
-              --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
-              --enable-experimental --enable-tests
+          # Handoff configure flags verbatim (+ --enable-tests for the unit suite)
+          ./configure --without-gui --with-incompatible-bdb --disable-bench \
+            --without-miniupnpc --disable-shared --with-pic --enable-benchmark=no \
+            --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
+            --enable-experimental --enable-tests
           make -j"$(sysctl -n hw.ncpu)"
           make check
 
