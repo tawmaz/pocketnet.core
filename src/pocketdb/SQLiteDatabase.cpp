@@ -7,6 +7,7 @@
 #include "pocketdb/SQLiteDurability.h"
 #include "util/system.h"
 
+#include <chrono>
 #include <vector>
 #include "pocketdb/pocketnet.h"
 #include "util/translation.h"
@@ -467,12 +468,16 @@ namespace PocketDb
             throw std::runtime_error(strprintf("%s: Failed drop indexes\n", __func__));
     }
 
-    void SQLiteDatabase::Close()
+    void SQLiteDatabase::Close(bool walCheckpoint)
     {
-        if (!isReadOnlyConnect && m_wal_cap_bytes > 0 && m_db)
+        if (walCheckpoint && !isReadOnlyConnect && m_wal_cap_bytes > 0 && m_db)
         {
             // Flush the pending WAL before closing so the database file on disk
             // reflects the committed work (no stale WAL to replay on restart).
+            // Callers that must never run a TRUNCATE checkpoint from their
+            // connection pass false (the background WAL flusher, see
+            // WalController); SQLite still checkpoints when the last connection
+            // to the database closes.
             runCheckpoint("close");
         }
 
@@ -745,36 +750,78 @@ namespace PocketDb
         return total;
     }
 
-    // Shared flag: true while the background flusher (WalController) is
-    // alive, see SQLiteDatabase.h.
-    std::atomic<bool> SQLiteDatabase::m_bg_checkpoint_owner{false};
+    // Shared flag: true while the background flusher (WalController) is alive,
+    // see SQLiteDatabase.h. Diagnostics only - it no longer suppresses the
+    // commit-path cap checkpoint.
+    std::atomic<bool> SQLiteDatabase::m_bg_flusher_active{false};
 
-    void SQLiteDatabase::SetBackgroundCheckpointOwner(bool active)
+    void SQLiteDatabase::SetBackgroundFlusherActive(bool active)
     {
-        m_bg_checkpoint_owner.store(active, std::memory_order_relaxed);
+        m_bg_flusher_active.store(active, std::memory_order_relaxed);
     }
 
-    bool SQLiteDatabase::IsBackgroundCheckpointOwner()
+    bool SQLiteDatabase::IsBackgroundFlusherActive()
     {
-        return m_bg_checkpoint_owner.load(std::memory_order_relaxed);
+        return m_bg_flusher_active.load(std::memory_order_relaxed);
     }
 
-    void SQLiteDatabase::runCheckpoint(const char* reason)
+    SQLiteDatabase::WalCheckpointInfo SQLiteDatabase::preFlushWal(const char* reason)
     {
         if (!m_db)
-            return;
+            return WalCheckpointInfo{};
 
         const size_t walBefore = GetWalFileSize();
+
+        // Never wait for readers (see ScopedNoBusyWait). PASSIVE is the
+        // non-blocking mode anyway: it copies what it can and returns.
+        ScopedNoBusyWait noBusyWait(m_db);
+
+        const auto started = std::chrono::steady_clock::now();
+
+        int nLog = 0;
+        int nCkpt = 0;
+        const int ret = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, &nLog, &nCkpt);
+
+        WalCheckpointInfo info;
+        info.result = ret;
+        info.n_log = nLog;
+        info.n_ckpt = nCkpt;
+        info.wal_before = walBefore;
+        info.wal_after = GetWalFileSize();
+        info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
+
+        // Logged only when frames actually moved, otherwise a 1 s cycle would
+        // spam debug.log during IBD.
+        if (info.n_ckpt > 0 || (ret != SQLITE_OK && (ret & 0xff) != SQLITE_BUSY))
+            LogPrintf("PocketDb: WAL preflush (%s) ret=%d (%s): copied %d of %d frames in %.3f s, "
+                      "wal %zu -> %zu bytes\n",
+                reason, ret, sqlite3_errstr(ret), info.n_ckpt, info.n_log, info.seconds,
+                info.wal_before, info.wal_after);
+
+        return info;
+    }
+
+    SQLiteDatabase::WalCheckpointInfo SQLiteDatabase::runCheckpoint(const char* reason)
+    {
+        WalCheckpointInfo info;
+        if (!m_db)
+            return info;
+
+        info.wal_before = GetWalFileSize();
 
         // Never wait for readers (see ScopedNoBusyWait): a busy checkpoint is
         // handled below by falling back to a passive checkpoint, not by sleeping
         // on the committing thread.
         ScopedNoBusyWait noBusyWait(m_db);
 
+        const auto started = std::chrono::steady_clock::now();
+
         // TRUNCATE mode so the WAL file is actually shrunk back to ~0 after
         // the checkpoint. A NULL zDb checks every attached database (e.g. the
         // main database and the web database).
-        int ret = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
+        int nLog = 0;
+        int nCkpt = 0;
+        int ret = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_TRUNCATE, &nLog, &nCkpt);
 
         if (ret != SQLITE_OK && (ret & 0xff) == SQLITE_BUSY)
         {
@@ -785,7 +832,9 @@ namespace PocketDb
             // shrunk by this (that needs a TRUNCATE once the readers are gone),
             // but the frames that can be moved are, and the next checkpoint can
             // pick the rest up.
-            const int passive = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, nullptr, nullptr);
+            nLog = 0;
+            nCkpt = 0;
+            const int passive = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, &nLog, &nCkpt);
 
             // Log the actual result codes, not just done/failed. A reader-BUSY on
             // the backfill lock is reset to SQLITE_OK inside SQLite (walCheckpoint),
@@ -793,26 +842,44 @@ namespace PocketDb
             // - and `ret` tells us why TRUNCATE bailed. The old "(a reader holds the
             // WAL open)" wording was a guess and could be wrong.
             LogPrintf("PocketDb: WAL checkpoint (%s) busy - truncate ret=%d (%s), passive ret=%d (%s), "
-                      "wal %zu -> %zu bytes\n",
+                      "copied %d of %d frames, wal %zu -> %zu bytes\n",
                 reason, ret, sqlite3_errstr(ret), passive, sqlite3_errstr(passive),
-                walBefore, GetWalFileSize());
-            return;
+                nCkpt, nLog, info.wal_before, GetWalFileSize());
+
+            info.result = ret;
+            info.n_log = nLog;
+            info.n_ckpt = nCkpt;
+            info.wal_after = GetWalFileSize();
+            info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
+            return info;
         }
 
         if (ret != SQLITE_OK)
         {
             LogPrintf("PocketDb: WAL checkpoint (%s) failed: ret=%d (%s), wal %zu bytes\n",
-                reason, ret, sqlite3_errstr(ret), walBefore);
-            return;
+                reason, ret, sqlite3_errstr(ret), info.wal_before);
+
+            info.result = ret;
+            info.wal_after = info.wal_before;
+            info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
+            return info;
         }
 
-        const size_t walAfter = GetWalFileSize();
+        info.result = ret;
+        info.n_log = nLog;
+        info.n_ckpt = nCkpt;
+        info.wal_after = GetWalFileSize();
+        info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
 
-        if (walAfter >= m_wal_cap_bytes && m_wal_cap_bytes > 0)
+        if (info.wal_after >= m_wal_cap_bytes && m_wal_cap_bytes > 0)
             LogPrintf("PocketDb: WAL checkpoint (%s) completed, but the WAL is still %zu bytes "
-                      "(cap %zu bytes)\n", reason, walAfter, m_wal_cap_bytes);
+                      "(cap %zu bytes)\n", reason, info.wal_after, m_wal_cap_bytes);
         else
-            LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes\n", reason, walBefore, walAfter);
+            LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes, copied %d of %d frames "
+                      "in %.3f s\n",
+                reason, info.wal_before, info.wal_after, info.n_ckpt, info.n_log, info.seconds);
+
+        return info;
     }
 
     void SQLiteDatabase::maybeCheckpoint()
@@ -822,14 +889,14 @@ namespace PocketDb
         if (m_wal_cap_bytes == 0)
             return;   // deferred checkpoints disabled; the built-in per-commit autocheckpoint applies
 
-        // A live background flusher is the sole cap-checkpoint actor; skip
-        // before even stat-ing the WAL (see SetBackgroundCheckpointOwner).
-        if (IsBackgroundCheckpointOwner())
-            return;
-
         if (GetWalFileSize() < m_wal_cap_bytes)
             return;
 
+        // This runs on the writing connection right after its own commit, which
+        // is the only place a TRUNCATE checkpoint reliably succeeds (see the
+        // -sqlwalflush notes in SQLiteDatabase.h). When the background flusher is
+        // alive it has already copied most of these frames into the database
+        // file, so the copy work left here is roughly its lag behind the writer.
         runCheckpoint("cap");
     }
 

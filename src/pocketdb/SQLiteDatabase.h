@@ -46,6 +46,19 @@ namespace PocketDb
 
     class SQLiteDatabase
     {
+    public:
+        // What one checkpoint attempt did, taken from SQLite's own counters
+        // (sqlite3_wal_checkpoint_v2) rather than inferred from timings.
+        struct WalCheckpointInfo
+        {
+            int result = SQLITE_OK;   // SQLITE_OK, SQLITE_BUSY, ...
+            int n_log = 0;            // frames in the WAL when it started
+            int n_ckpt = 0;           // frames in the database file when it ended
+            size_t wal_before = 0;    // WAL file size before / after (bytes)
+            size_t wal_after = 0;
+            double seconds = 0;
+        };
+
     private:
         PocketDbMigrationRef m_db_migration;
         string m_file_path;
@@ -59,9 +72,10 @@ namespace PocketDb
         // A value of 0 leaves the built-in per-commit behavior untouched.
         size_t m_wal_cap_bytes{0};
 
-        // Shared across instances: true while the background flusher is
-        // alive and therefore the sole cap-checkpoint actor.
-        static std::atomic<bool> m_bg_checkpoint_owner;
+        // Shared across instances: true while the background flusher thread is
+        // alive with its connection open (diagnostics only - the commit path
+        // checkpoints either way, see SQLiteDatabase.h).
+        static std::atomic<bool> m_bg_flusher_active;
 
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);
@@ -96,7 +110,7 @@ namespace PocketDb
         
         /* void InitMigration(bool& cleanMempool); */
 
-        void Close();
+        void Close(bool walCheckpoint = true);
 
         // Transaction helpers. They own m_connection_mutex:
         //
@@ -154,31 +168,36 @@ namespace PocketDb
 
         // Called after every committed transaction on a write connection.
         // Runs the explicit WAL checkpoint when the WAL file reaches the
-        // configured cap. Read-only connections are a no-op, and so are all
-        // connections while a background flusher (-sqlwalflush) is alive:
-        // the flusher is then the sole checkpoint source.
+        // configured cap. Read-only connections are a no-op.
         void maybeCheckpoint();
 
         // Total WAL size in bytes over the main database and every attached
         // database. Public for the background flush thread (WalController),
-        // which uses it to decide when the WAL is big enough to checkpoint.
+        // which uses it to decide when the WAL is big enough to pre-flush.
         size_t GetWalFileSize() const;
 
-        // Checkpoint the WAL (TRUNCATE mode, with a PASSIVE fallback when a
-        // reader holds the WAL open) and log the result under `reason`. Used
-        // by the commit-path cap (maybeCheckpoint), by Close(), and by the
-        // background flush thread (WalController, reason "bg").
-        void runCheckpoint(const char* reason);
+        // TRUNCATE-mode checkpoint: copies the WAL into the database files AND
+        // resets the WAL write offset, so the file returns to 0. Only the
+        // writing connection may run one: it does it right after its own commit,
+        // where no other writer can be in the way (measured 0 BUSY out of 260
+        // cap checkpoints in the 2026-12-14 control legs), while a TRUNCATE from
+        // a second connection during continuous writes failed 24 of 33 attempts
+        // (S2c leg) and grew the WAL file to 8 GB.
+        WalCheckpointInfo runCheckpoint(const char* reason);
 
-        // Sole-source checkpoint ownership (-sqlwalflush): while the
-        // background flush thread is alive it is the ONLY actor running
-        // cap-triggered checkpoints; the commit path then skips
-        // maybeCheckpoint() entirely. The background thread sets this flag
-        // once its connection is open and clears it on exit, so the inline
-        // cap checkpoint remains the fallback whenever no flusher is
-        // running (and the two never race - the 2026-12-12 revert lesson).
-        static void SetBackgroundCheckpointOwner(bool active);
-        static bool IsBackgroundCheckpointOwner();
+        // PASSIVE-mode checkpoint for the background flusher (-sqlwalflush):
+        // copies the already-committed frames into the database file. It never
+        // waits, never blocks a reader or a writer, and never resets the WAL
+        // write offset - so all it does is shrink the copy work that the writer's
+        // own TRUNCATE has to do inline. The flusher must never TRUNCATE.
+        WalCheckpointInfo preFlushWal(const char* reason);
+
+        // True while the background flusher thread is alive with its connection
+        // open, i.e. a PASSIVE pre-copier is working. Diagnostics only: the
+        // commit path keeps checkpointing whether or not the flusher runs, so a
+        // dead flusher degrades to the pre-S2 behaviour instead of growing the WAL.
+        static void SetBackgroundFlusherActive(bool active);
+        static bool IsBackgroundFlusherActive();
     };
 
     typedef shared_ptr<SQLiteDatabase> SQLiteDatabaseRef;

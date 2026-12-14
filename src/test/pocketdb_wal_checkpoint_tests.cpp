@@ -5,6 +5,7 @@
 #include <pocketdb/repositories/SystemRepository.h>
 #include <pocketdb/pocketnet.h>
 #include <pocketdb/SQLiteDatabase.h>
+#include <pocketdb/services/WalController.h>
 #include <test/util/setup_common.h>
 #include <util/system.h>
 
@@ -237,10 +238,14 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_AUTO_TEST_SUITE_END()
 
-    // The background WAL flush thread (-sqlwalflush): a dedicated connection
-    // checkpoints the WAL on its own schedule. The commit-path cap is left
-    // far away (512 mb), so the only checkpoint source in these tests is the
-    // thread itself.
+    // S2d: the background WAL flush thread (-sqlwalflush) is a PASSIVE
+    // pre-copier only. It moves committed frames into the database file so the
+    // commit-path cap checkpoint has little left to copy, but it never TRUNCATEs:
+    // measured in the S2c leg, a TRUNCATE from a second connection during
+    // continuous writes fails ~73% of the time and, while it fails, nothing
+    // bounds the WAL file (it reached 7.95 GB). The commit-path cap is left far
+    // away (512 mb) here, so anything that resets the WAL file in this suite
+    // must be the flusher - and it must never be.
     struct WalFlushFixture : public TestingSetup
     {
         WalFlushFixture() : TestingSetup(CBaseChainParams::REGTEST,
@@ -249,7 +254,7 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_flush_background, WalFlushFixture)
 
-    BOOST_AUTO_TEST_CASE(background_thread_checkpoints_the_wal)
+    BOOST_AUTO_TEST_CASE(background_thread_pre_copies_but_never_truncates)
     {
         PocketServices::WalController controller;
         boost::thread_group threads;
@@ -264,17 +269,21 @@ namespace pocketdb_wal_checkpoint_tests
             "the WAL never reached the flush threshold (" << WalFileSize()
             << " bytes after " << version << " commits)");
 
-        // The thread wakes every second and no reader is in the way, so a
-        // TRUNCATE checkpoint can finish within a few seconds.
-        bool flushed = false;
-        for (int i = 0; i < 20 && !flushed; i++)
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            flushed = WalFileSize() == 0;
-        }
+        // Give the flusher several cycles: as a PASSIVE pre-copier it must leave
+        // the WAL file alone (only a TRUNCATE/RESTART resets the write offset,
+        // and that stays the commit path's job).
+        const size_t walAfterWrites = WalFileSize();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+        BOOST_CHECK_MESSAGE(WalFileSize() > 0,
+            "the background flusher truncated the WAL file (" << WalFileSize()
+            << " bytes) - only the commit path may do that");
 
-        BOOST_CHECK_MESSAGE(flushed,
-            "the background flush never truncated the WAL (" << WalFileSize() << " bytes left)");
+        // What it *did* do is copy the committed frames, so the write
+        // connection's own checkpoint finishes immediately and loses nothing.
+        SQLiteDbInst.runCheckpoint("test");
+        BOOST_CHECK_MESSAGE(WalFileSize() == 0,
+            "the write connection could not truncate after the pre-flush ("
+            << WalFileSize() << " bytes left, was " << walAfterWrites << ")");
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
 
         // Stop() blocks until the worker closed its checkpoint connection.
@@ -284,8 +293,17 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_AUTO_TEST_CASE(background_thread_stops_cleanly_without_writes)
     {
-        // The thread must also exit promptly when the WAL stays empty -
+        // The thread must also exit promptly when there is nothing to flush -
         // otherwise a shutdown could hang on it.
+        //
+        // S2d changed the expectation here: the old worker ran a TRUNCATE on its
+        // way out, which emptied the file but is exactly the cross-connection
+        // TRUNCATE that lost 24 of 33 races in the S2c leg. The worker now closes
+        // with Close(false), so it must leave the file to the commit path.
+        CommitOneWrite(1);
+        const size_t walBefore = WalFileSize();
+        BOOST_REQUIRE(walBefore > 0);
+
         PocketServices::WalController controller;
         boost::thread_group threads;
         controller.Start(threads);
@@ -294,82 +312,167 @@ namespace pocketdb_wal_checkpoint_tests
         controller.Stop();
         threads.join_all();
 
-        BOOST_CHECK(WalFileSize() == 0);
+        BOOST_CHECK_EQUAL(WalFileSize(), walBefore);
+
+        // And the write connection can still reclaim it afterwards: dropping the
+        // flusher must not cost the commit path its checkpoint.
+        SQLiteDbInst.runCheckpoint("test");
+        BOOST_CHECK_EQUAL(WalFileSize(), 0);
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), 1);
     }
 
     BOOST_AUTO_TEST_SUITE_END()
 
-    // Sole-source checkpoint ownership (S2): while the background flusher
-    // is alive it is the ONLY cap-checkpoint actor and the commit path
-    // skips its inline -sqlwalcap checkpoint; once the flusher exits, the
-    // inline fallback resumes. The fixture gives the inline path a 1 mb cap
-    // (it would fire on nearly every commit) and the flusher a 64 mb cap
-    // (which these tests never reach), so any truncation of the WAL is
-    // attributable to exactly one actor.
-    struct WalSoleSourceFixture : public TestingSetup
+    // S2d checkpoint ownership. The flusher no longer suppresses the commit-path
+    // cap checkpoint (that suppression is what let the WAL grow to 7.95 GB in the
+    // S2c leg): the commit path stays the only TRUNCATE actor, because it runs on
+    // the writing connection right after its own commit and therefore never finds
+    // a writer in the way (97/97, 80/80, 83/83 with zero BUSY in the control legs).
+    // The fixture gives the commit path a 1 mb cap (it fires on nearly every
+    // commit) and the flusher a 64 mb trigger (which these tests never reach), so
+    // any truncation of the WAL is attributable to exactly one actor.
+    struct WalCoexistFixture : public TestingSetup
     {
-        WalSoleSourceFixture() : TestingSetup(CBaseChainParams::REGTEST,
+        WalCoexistFixture() : TestingSetup(CBaseChainParams::REGTEST,
             {"-sqlwalcap=1", "-sqlwalflush=1", "-sqlwalflushcap=64"}) {}
     };
 
-    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_sole_source, WalSoleSourceFixture)
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_commit_path_with_flusher, WalCoexistFixture)
 
-    BOOST_AUTO_TEST_CASE(ownership_handoff_between_flusher_and_commit_path)
+    BOOST_AUTO_TEST_CASE(commit_path_still_checkpoints_while_the_flusher_is_active)
     {
-        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner());
+        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundFlusherActive());
 
         PocketServices::WalController controller;
         boost::thread_group threads;
         controller.Start(threads);
 
-        // Ownership flips only once the flusher's connection is open.
-        bool owner = false;
-        for (int i = 0; i < 100 && !owner; i++) {
-            owner = PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner();
-            if (!owner)
+        // The flag flips once the flusher's connection is open - it means "a
+        // pre-copier is alive", not "the commit path may stop checkpointing".
+        bool active = false;
+        for (int i = 0; i < 100 && !active; i++) {
+            active = PocketDb::SQLiteDatabase::IsBackgroundFlusherActive();
+            if (!active)
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-        BOOST_REQUIRE_MESSAGE(owner, "the flusher never took checkpoint ownership");
+        BOOST_REQUIRE_MESSAGE(active, "the flusher never registered itself");
 
-        // Grow the WAL to twice the inline cap. While the flusher owns
-        // checkpoints (and sits below its own 64 mb cap) nothing may
-        // truncate the WAL.
+        // The flusher sits far below its own 64 mb trigger, so a truncating WAL
+        // can only come from the commit path - and it must keep happening while
+        // the flusher is alive.
         int version = 0;
-        while (WalFileSize() < 2 * 1024 * 1024 && version < 8000)
+        bool truncated = false;
+        for (int i = 0; i < 8000 && !truncated; i++) {
             CommitOneWrite(++version);
-        BOOST_REQUIRE_MESSAGE(WalFileSize() >= 2 * 1024 * 1024,
-            "the WAL never grew past the inline cap (" << WalFileSize() << " bytes)");
+            truncated = WalFileSize() == 0;
+        }
+        BOOST_CHECK_MESSAGE(truncated,
+            "the commit-path cap checkpoint stopped while the flusher was alive (wal "
+            << WalFileSize() << " bytes)");
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
 
-        // Give the flusher a few of its own cycles: it must NOT checkpoint
-        // either (64 mb cap not reached) - sole-source means source #1 idle
-        // too, not just the commit path.
-        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-        BOOST_CHECK_GE(WalFileSize(), 1024 * 1024);
-
-        // Stop the flusher: ownership returns to the commit path. (Stop()
-        // closes the flusher connection, whose Close() checkpoint truncates
-        // the WAL once - so "wal == 0" right after Stop() is not evidence.)
         controller.Stop();
         threads.join_all();
-        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner());
+        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundFlusherActive());
 
-        // The commit path must checkpoint again: grow the WAL past the
-        // inline cap and watch for a post-commit truncation. Plain commits
-        // never take the WAL file back to zero, so a 0 observation after
-        // the WAL has re-grown proves the inline cap checkpoint resumed.
-        bool resumed = false;
-        bool regrew = false;
-        for (int i = 0; i < 4000 && !resumed; i++) {
+        // Nothing changes when the flusher goes away: the commit path is still
+        // the actor (that is the whole point of the design - a dead flusher
+        // degrades to the pre-S2 behaviour instead of growing the WAL).
+        bool stillCheckpointing = false;
+        for (int i = 0; i < 8000 && !stillCheckpointing; i++) {
             CommitOneWrite(++version);
-            const size_t wal = WalFileSize();
-            if (wal > 1024)
-                regrew = true;
-            if (regrew && wal == 0)
-                resumed = true;
+            stillCheckpointing = WalFileSize() == 0;
         }
-        BOOST_CHECK_MESSAGE(resumed,
-            "the inline checkpoint did not resume after the flusher exited");
+        BOOST_CHECK_MESSAGE(stillCheckpointing,
+            "the commit-path cap checkpoint stopped after the flusher exited");
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+    }
+
+    BOOST_AUTO_TEST_SUITE_END()
+
+    // The pre-flush itself, measured through SQLite's own counters instead of
+    // through timing: sqlite3_wal_checkpoint_v2 reports how many frames the log
+    // holds (nLog) and how many were copied (nCkpt), so "the pre-flush already
+    // moved the frames" is directly observable. The commit-path cap is parked at
+    // 512 mb so nothing else checkpoints.
+    struct WalPreflushFixture : public TestingSetup
+    {
+        WalPreflushFixture() : TestingSetup(CBaseChainParams::REGTEST, {"-sqlwalcap=512"}) {}
+    };
+
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_preflush, WalPreflushFixture)
+
+    BOOST_AUTO_TEST_CASE(passive_preflush_copies_every_frame_but_keeps_the_file)
+    {
+        int version = 0;
+        while (WalFileSize() < 1024 * 1024 && version < 4000)
+            CommitOneWrite(++version);
+        BOOST_REQUIRE_MESSAGE(WalFileSize() >= 1024 * 1024,
+            "the WAL never grew to 1 mb (" << WalFileSize() << " bytes)");
+
+        // A second connection, exactly like the flusher's.
+        PocketDb::SQLiteDatabase preflush(false);
+        preflush.Init((GetDataDir() / "pocketdb").string(), "main");
+
+        const auto info = preflush.preFlushWal("test");
+        BOOST_CHECK_EQUAL(info.result, SQLITE_OK);
+        BOOST_CHECK_MESSAGE(info.n_log > 0, "the WAL reported no frames");
+        BOOST_CHECK_MESSAGE(info.n_ckpt == info.n_log,
+            "a passive pre-flush copied " << info.n_ckpt << " of " << info.n_log << " frames");
+
+        // PASSIVE copies frames; it does not reset the write offset, so the file
+        // stays (this is exactly what made the S2c WAL grow to gigabytes while
+        // the frames were being copied just fine).
+        BOOST_CHECK_MESSAGE(WalFileSize() > 0, "a passive checkpoint reset the WAL file");
+
+        // The writer is unaffected by the foreign pre-flush...
+        CommitOneWrite(++version);
+        CommitOneWrite(++version);
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+
+        // ...and the write connection's own TRUNCATE reclaims the file with every
+        // committed row still there. Data-safety check for running a checkpoint
+        // from another connection while the writer is live.
+        SQLiteDbInst.runCheckpoint("test");
+        BOOST_CHECK_EQUAL(WalFileSize(), 0u);
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+    }
+
+    BOOST_AUTO_TEST_CASE(truncate_reports_its_own_counters)
+    {
+        int version = 0;
+        while (WalFileSize() < 256 * 1024 && version < 4000)
+            CommitOneWrite(++version);
+
+        const auto info = SQLiteDbInst.runCheckpoint("test");
+        BOOST_CHECK_EQUAL(info.result, SQLITE_OK);
+        BOOST_CHECK_MESSAGE(info.n_ckpt == info.n_log,
+            "a truncate checkpoint copied " << info.n_ckpt << " of " << info.n_log << " frames");
+        BOOST_CHECK_EQUAL(WalFileSize(), 0u);
+    }
+
+    BOOST_AUTO_TEST_SUITE_END()
+
+    // The flusher connection used to hard-code an 8 mb page cache while every
+    // other connection honours -sqlcachesize. Copying hundreds of MB of WAL into
+    // a 23 GB database through 8 mb of cache is a stream of random writes, so the
+    // size is now configurable (and clamped, like the other WAL knobs). No chain
+    // fixture needed: this only reads -sqlflushcachesize.
+    BOOST_AUTO_TEST_SUITE(pocketdb_wal_flusher_cache)
+
+    BOOST_AUTO_TEST_CASE(cache_pragma_follows_sqlflushcachesize)
+    {
+        gArgs.ForceSetArg("-sqlflushcachesize", "64");
+        BOOST_CHECK_EQUAL(PocketServices::FlushCachePragma(-1), "PRAGMA cache_size = -65536;");
+
+        // Default when unset / 0 / negative: 32 mb, cheap against a 3.3 GB RSS.
+        gArgs.ForceSetArg("-sqlflushcachesize", "0");
+        BOOST_CHECK_EQUAL(PocketServices::FlushCachePragma(-1), "PRAGMA cache_size = -32768;");
+        BOOST_CHECK_EQUAL(PocketServices::FlushCachePragma(-3), "PRAGMA cache_size = -32768;");
+
+        // A non-positive explicit value falls back to the argument/default too.
+        BOOST_CHECK_EQUAL(PocketServices::FlushCachePragma(0), "PRAGMA cache_size = -32768;");
+        BOOST_CHECK_EQUAL(PocketServices::FlushCachePragma(1), "PRAGMA cache_size = -1024;");
     }
 
     BOOST_AUTO_TEST_SUITE_END()

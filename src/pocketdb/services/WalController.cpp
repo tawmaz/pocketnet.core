@@ -8,18 +8,32 @@
 #include <fs.h>
 
 #include <algorithm>
-
-namespace {
-    // The dedicated connection only copies WAL frames back into the database
-    // files; it never serves queries. A small page cache is plenty, and it
-    // keeps the flush thread from holding a second full -sqlcachesize budget
-    // (Init() applies -sqlcachesize like every other connection; this resets
-    // that to 8 MB - cache_size is changeable at runtime).
-    const char* CHECKPOINT_CACHE_PRAGMA = "PRAGMA cache_size = -8192;";
-}
+#include <string>
 
 namespace PocketServices
 {
+    std::string FlushCachePragma(int mb, const char* schema)
+    {
+        // The flusher connection only copies WAL frames back into the database
+        // files; it never serves queries. Init() gives it -sqlcachesize like
+        // every other connection, and this resets that budget. It used to be
+        // hard-coded to 8 MB, which is far too small to copy a few hundred MB of
+        // WAL into a multi-GB database without a storm of random writes - hence
+        // the dedicated -sqlflushcachesize (default 32 MB, cheap next to the
+        // ~3.3 GB a syncing node already holds).
+        int cacheMb = mb;
+        if (cacheMb <= 0)
+            cacheMb = static_cast<int>(gArgs.GetArg("-sqlflushcachesize", 32));
+        if (cacheMb <= 0)
+            cacheMb = 32;
+
+        // cache_size is a per-database setting, so the attached databases need
+        // their own statement (their WALs are covered by the same checkpoint).
+        const std::string prefix = schema ? std::string("PRAGMA ") + schema + ".cache_size" : "PRAGMA cache_size";
+
+        return prefix + " = -" + std::to_string(cacheMb * 1024) + ";";
+    }
+
     WalController::WalController() = default;
 
     void WalController::Start(boost::thread_group& threadGroup)
@@ -31,6 +45,8 @@ namespace PocketServices
 
         const int64_t capMb = std::max<int64_t>(0, gArgs.GetArg("-sqlwalflushcap", 64));
         walFlushCapBytes = static_cast<size_t>(capMb) * 1024 * 1024;
+
+        flushCacheMb = static_cast<int>(gArgs.GetArg("-sqlflushcachesize", 32));
 
         shutdown = false;
         threadGroup.create_thread([this] { Worker(); });
@@ -48,8 +64,8 @@ namespace PocketServices
 
     void WalController::Worker()
     {
-        LogPrintf("WalController: starting worker (every %d s, flush at %zu bytes)\n",
-            (int)interval.count(), walFlushCapBytes);
+        LogPrintf("WalController: starting worker (every %d s, pre-flush at %zu bytes, cache %s)\n",
+            (int)interval.count(), walFlushCapBytes, FlushCachePragma(flushCacheMb));
 
         LOCK(_running_mutex);
 
@@ -71,15 +87,21 @@ namespace PocketServices
             return;
         }
 
-        // Shrink the checkpoint connection's page cache (see CHECKPOINT_CACHE_PRAGMA).
-        if (sqlite3_exec(sqliteDbInst->m_db, CHECKPOINT_CACHE_PRAGMA, nullptr, nullptr, nullptr) != SQLITE_OK)
-            LogPrintf("WalController: failed to apply %s\n", CHECKPOINT_CACHE_PRAGMA);
+        // Size the flusher connection's page cache (see FlushCachePragma).
+        // cache_size is per-database, and a NULL-zDb checkpoint copies frames for
+        // main and web, so both get the budget.
+        for (const std::string& pragma : { FlushCachePragma(flushCacheMb), FlushCachePragma(flushCacheMb, "web") })
+        {
+            if (sqlite3_exec(sqliteDbInst->m_db, pragma.c_str(), nullptr, nullptr, nullptr) != SQLITE_OK)
+                LogPrintf("WalController: failed to apply %s\n", pragma);
+        }
 
-        // From here on this thread is the SOLE cap-checkpoint actor: the
-        // commit path skips maybeCheckpoint() while the flag is set, so the
-        // inline cap checkpoints and the background flusher never both run
-        // (the racing pair behind the 2026-12-12 stall/revert).
-        PocketDb::SQLiteDatabase::SetBackgroundCheckpointOwner(true);
+        // This thread is a PASSIVE pre-copier only. It never runs a TRUNCATE
+        // checkpoint: on testnet (S2c leg, 2026-12-14) a foreign TRUNCATE lost the
+        // race to the writer 24 of 33 times, and because nothing else was
+        // truncating, the WAL file grew to 8 GB. The commit path keeps its own
+        // -sqlwalcap TRUNCATE - this thread only makes it cheaper.
+        PocketDb::SQLiteDatabase::SetBackgroundFlusherActive(true);
 
         // Start worker infinity loop
         while (!shutdown.load())
@@ -88,22 +110,23 @@ namespace PocketServices
             if (shutdown.load())
                 break;
 
-            // A cap of 0 means "flush whenever there is a WAL at all".
+            // A cap of 0 means "pre-flush whenever there is a WAL at all".
             const size_t wal = sqliteDbInst->GetWalFileSize();
             if (wal > 0 && wal >= walFlushCapBytes)
-                sqliteDbInst->runCheckpoint("bg");
+                sqliteDbInst->preFlushWal("bg");
         }
 
-        // Hand cap-checkpoint ownership back to the commit path before
-        // closing this connection, so no window exists where neither actor
-        // checkpoints (and none where both do).
-        PocketDb::SQLiteDatabase::SetBackgroundCheckpointOwner(false);
+        // Stop counting as a pre-copier before closing, so the log and any
+        // diagnostics agree with what is actually running.
+        PocketDb::SQLiteDatabase::SetBackgroundFlusherActive(false);
 
-        // Shutdown DB
+        // Shutdown DB. Close() without the close-time checkpoint: that one would
+        // be a TRUNCATE from this foreign connection, and the writing connection
+        // already checkpoints when it closes.
         sqliteDbInst->m_connection_mutex.lock();
 
         sqliteDbInst->DetachDatabase("web");
-        sqliteDbInst->Close();
+        sqliteDbInst->Close(false);
 
         sqliteDbInst->m_connection_mutex.unlock();
         sqliteDbInst = nullptr;
