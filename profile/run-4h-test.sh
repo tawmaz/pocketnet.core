@@ -1,0 +1,197 @@
+#!/bin/bash
+# 4-hour sync experiment: baseline vs Phase 1 vs Phase 2
+# Same conditions for each scenario: fresh test datadir, local peer alongside
+# internet peers, 4-hour window of actual BLOCK syncing.
+#
+# Runs the daemon in the foreground under setsid with a captured PID so liveness
+# can be monitored reliably. Never touches the production /root/.pocketcoin.
+set -u
+
+SRC=/root/pocketnet.core
+BIN=$SRC/bin
+DATADIR=/root/.pocketcoin-test
+LOGDIR=$SRC/profile/4h
+DURATION=${DURATION:-14400}   # 4 hours (overridable for a smoke test)
+LOCAL_PEER=192.168.1.20:37070
+
+mkdir -p "$LOGDIR"
+
+log() { echo "$(date -Is) $*"; }
+
+kill_daemon() {
+    # Graceful stop via CLI, wait up to 30s, then SIGKILL as a fallback.
+    # No datadir may be deleted while a daemon using it is still shutting down.
+    local cli="$1"
+    "$cli" -datadir="$DATADIR" stop >/dev/null 2>&1 || true
+    for i in $(seq 1 30); do
+        pgrep -af "pocketcoind.*-datadir=$DATADIR" | grep -v "bash -c" >/dev/null 2>&1 || return 0
+        sleep 1
+    done
+    pgrep -af "pocketcoind.*-datadir=$DATADIR" | grep -v "bash -c" | awk '{print $1}' | xargs -r kill 2>/dev/null || true
+    sleep 3
+    pgrep -af "pocketcoind.*-datadir=$DATADIR" | grep -v "bash -c" >/dev/null 2>&1 && \
+        pgrep -af "pocketcoind.*-datadir=$DATADIR" | grep -v "bash -c" | awk '{print $1}' | xargs -r kill -9 2>/dev/null || true
+    for i in $(seq 1 10); do
+        pgrep -af "pocketcoind.*-datadir=$DATADIR" | grep -v "bash -c" >/dev/null 2>&1 || return 0
+        sleep 1
+    done
+    return 0
+}
+
+run_scenario() {
+    local name="$1"
+    local daemon="$2"
+    local cli="$3"
+    local extra_args="$4"
+
+    echo ""
+    log "================================================================"
+    log "=== Scenario: $name ==="
+    log "daemon=$daemon"
+    log "extra_args=$extra_args"
+    log "================================================================"
+
+    # Ensure no prior daemon is running on this datadir
+    kill_daemon "$cli" || true
+    sleep 2
+
+    # Fresh, empty datadir (this is what "clear out the blockchain data" means
+    # here: a dedicated test datadir, identical for every scenario)
+    rm -rf "$DATADIR"
+    mkdir -p "$DATADIR"
+    log "cleared datadir at $DATADIR"
+
+    # Launch the daemon in the foreground under setsid (no -daemon) with a captured PID
+    log "launching daemon (fresh datadir)"
+    nohup "$daemon" -static -rest -datadir="$DATADIR" -addnode="$LOCAL_PEER" $extra_args \
+        > "$LOGDIR/$name.stdout" 2>&1 < /dev/null &
+    local pid=$!
+    log "daemon launched, pid=$pid"
+
+    # Wait for the node to come up (getblockcount responds)
+    local up=0
+    for i in $(seq 1 120); do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            log "ERROR: daemon pid $pid died during startup"
+            tail -20 "$LOGDIR/$name.stdout" 2>/dev/null
+            tail -20 "$DATADIR/debug.log" 2>/dev/null
+            echo "NA (startup failure)" > "$LOGDIR/$name.height"
+            return 1
+        fi
+        local h
+        h=$("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null)
+        if [ -n "$h" ] && [ "$h" != "NA" ]; then
+            log "node is UP at height $h"
+            up=1
+            break
+        fi
+        sleep 5
+    done
+    if [ "$up" -ne 1 ]; then
+        log "ERROR: node did not come up after 600s; aborting scenario"
+        kill_daemon "$cli" || true
+        echo "NA (startup failure)" > "$LOGDIR/$name.height"
+        return 1
+    fi
+
+    # Wait (up to 15 min) for the node to start syncing BLOCKS (height > 0) so the
+    # window actually reflects PocketDb sync-path processing, not headers syncing.
+    log "waiting for blocks to start syncing (height > 0)..."
+    for i in $(seq 1 180); do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            log "ERROR: daemon pid $pid died during block-sync wait"
+            tail -20 "$DATADIR/debug.log" 2>/dev/null
+            echo "NA (daemon died)" > "$LOGDIR/$name.height"
+            return 1
+        fi
+        local h
+        h=$("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null)
+        if [ -n "$h" ] && [ "$h" != "NA" ] && [ "$h" -gt 0 ] 2>/dev/null; then
+            log "blocks syncing at height $h — starting window"
+            break
+        fi
+        sleep 5
+    done
+
+    # Sync for the fixed window; check liveness every 5 minutes
+    local start end
+    start=$(date +%s)
+    end=$((start + DURATION))
+    log "sync start: $("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null || echo NA)"
+    local died=0
+    local heartbeat_at=0
+    while [ "$(date +%s)" -lt "$end" ]; do
+        sleep 60
+        if ! kill -0 "$pid" 2>/dev/null; then
+            log "ERROR: daemon pid $pid died mid-window"
+            died=1
+            break
+        fi
+        local elapsed=$(( $(date +%s) - start ))
+        if [ "$elapsed" -ge "$heartbeat_at" ]; then
+            log "  heartbeat: $("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null || echo NA) @ +${elapsed}s"
+            heartbeat_at=$(( heartbeat_at + 300 ))
+        fi
+    done
+
+    # Record the final height
+    local final
+    final=$("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null || echo "NA")
+    log "sync end — final height: $final (died=$died)"
+
+    kill_daemon "$cli" || true
+
+    echo "$final" > "$LOGDIR/$name.height"
+    log "scenario $name COMPLETE — height $final"
+    return 0
+}
+
+# --- Scenarios (same conditions: fresh datadir, local peer alongside internet, 4h window) ---
+# SCENARIOS can be overridden (e.g. "phase2") to re-run only the missing scenario.
+SCENARIOS="${SCENARIOS:-baseline phase1 phase2}"
+
+for scenario in $SCENARIOS; do
+    case "$scenario" in
+        baseline)
+            run_scenario "baseline" "$BIN/pocketcoind-orig" "$BIN/pocketcoin-cli-orig" ""
+            ;;
+        phase1)
+            run_scenario "phase1" "$BIN/pocketcoind-orig" "$BIN/pocketcoin-cli-orig" "-sqlsync=normal -sqlcachesize=512"
+            ;;
+        phase2)
+            run_scenario "phase2" "$BIN/pocketcoind-phase2" "$BIN/pocketcoin-cli-phase2" "-sqlsync=normal -sqlcachesize=512"
+            ;;
+        tip)
+            # 2026-12-14 re-run: same conditions as the phase2 scenario, but the
+            # current syncing_performance_optimization branch build (S1 IBD
+            # throttle, S2d WAL cap + TRUNCATE, S3b prevblock cache, S6a web
+            # attach split). Flags deliberately identical to phase2 so the only
+            # changed variable is the code. TIP_DAEMON/TIP_CLI let the launcher
+            # point at a frozen copy of the binary being measured. The S2
+            # background flusher is OFF here: -sqlwalflush defaults to 0.
+            run_scenario "tip" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512"
+            ;;
+        tipflush)
+            # Same binary as `tip`, plus the S2d background flusher, i.e. the
+            # candidate default (-sqlwalflush=2 -sqlwalflushcap=16
+            # -sqlflushcachesize=32). The one experiment that can answer whether
+            # the flusher helps at mainnet rates (~30 blk/s, ~5x the testnet WAL
+            # growth), because the mainnet 4 h window is the only A/B here whose
+            # throughput metric is valid.
+            run_scenario "tipflush" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -sqlwalflush=2 -sqlwalflushcap=16 -sqlflushcachesize=32"
+            ;;
+        tip-defaults)
+            # Same December build, out-of-the-box pragmas (no -sqlsync /
+            # -sqlcachesize on the command line): the honest "what a user gets"
+            # row, comparable to the Dec-4 `baseline` row only in protocol, not
+            # in code, because -sqlsync now defaults to normal (then: full).
+            run_scenario "tip-defaults" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" ""
+            ;;
+        *)
+            echo "ERROR: unknown scenario '$scenario'" >&2
+            exit 1
+            ;;
+    esac
+done
+
+log "ALL SCENARIOS COMPLETE"
