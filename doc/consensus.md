@@ -291,8 +291,8 @@ Consistency mechanisms:
   main.sqlite3 WAL, grabs `cs_main` once per height (`ChainActive()` in
   `ProcessNextHeight`), and adds WAL volume that triggers the forced-checkpoint
   stalls. Throttle/pause during IBD and batch heights per transaction —
-  consensus outcomes bit-identical by construction (experiment E7 in the
-  bottleneck doc).
+  consensus outcomes bit-identical by construction (S1b in the bottleneck doc,
+  formerly E7).
 - *Payload pipeline redundancy*: intake already holds `PocketBlock`; connect
   re-reads it from SQLite (`Accessor::GetBlock`). A validated hand-off cache
   (keyed by hash+height, strict reorg invalidation, fall back to reconstruction)
@@ -310,7 +310,8 @@ Consistency mechanisms:
   45-min window. Move to the existing WalController thread with a
   sole-source design (E3). No consensus impact — journaling is invisible to rules.
 - *The two `ActivateBestChain` owners* (msghand vs ThreadImport loop) during IBD:
-  elect one (E5), after E1 attributes the CPU.
+  **closed by E1** — the import loop sleeps during network IBD; no contention to
+  remove (see bottleneck doc "Completed / closed").
 
 **Robustness (behavior-preserving):**
 - Set `state` explicitly on the `CheckProofOfStake` failure path (2172-2177) so
