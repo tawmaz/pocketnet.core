@@ -461,10 +461,36 @@ big-index measurement (synthetic pre-populated Registry offline, or the leg).
   global in `validation.cpp:68`, declared `extern` in `validation.h:47` - a
   single-chain assumption, so the cache inherits it and must be cleared by height,
   never left to grow.)
-- **E4 step 0 (cheap, diagnostics-only, bit-identical):** log a payload-source
-  counter in `ConnectTip` (`intake part` / `db re-read` / `hand-off hit|miss`) and
-  read it on the staged bench-diagnostic leg. If the db path is a small minority,
-  E4 collapses to the reorg case and S4's remaining value is `IndexRatings`.
+- **E4 step 0 (cheap, diagnostics-only, bit-identical)** — spec ready to
+  implement (not implemented; the 2026-12-14 budget went to the mainnet pair):
+  in `ConnectTip` the two branches at `validation.cpp:3026-3046` are exactly the
+  two sources, so count them there:
+  `hand-off` when `pocketBlockPart` is non-null, `db re-read` when
+  `Accessor::GetBlock` is called, plus the microseconds spent inside that call
+  (`GetTimeMicros()` before/after, cost ~0) and a `failed` count for the
+  existing `payload reconstruct FAILED` exit. Emit one line every 5,000 connects
+  (and it is automatically re-printed at the next milestone after a reorg):
+  `PocketDb: payload source stats: hand-off=N db re-read=M (T s) failed=F`.
+  **Put the counters in a new small header** (e.g. `src/pocketdb/payload_source_stats.h`,
+  defined in a matching .cpp) rather than in `validation.h`: `validation.h` is
+  included by most of `libbitcoin_node`, so a counter there costs a full rebuild
+  (~30 min at -j5) instead of two files. Tests: in a `TestingSetup` fixture,
+  `ProcessNewBlock` of a valid block must increment `hand-off` (the
+  `pindexConnect == pindexMostWork` case), and an `InvalidateBlock` +
+  `ActivateBestChain(state, params)` with no payload argument must increment
+  `db re-read`; read the counters as a delta, not absolute, because the counters
+  are process-wide across fixtures.
+  Value: the s2dv2 leg proved the db path is not taken on testnet IBD
+  (`Load block from disk` 0.25 ms/blk), but mainnet `ActivateBestChain` connects
+  many blocks per call, so the re-read may be the common case there - and the
+  December 4 h rows cannot answer it, because they run without `-debug=bench`.
+- **Mainnet accept-path evidence is missing from the M4 rows.** The 4 h harness
+  launches without `-debug=bench`, so the December rows give height, RSS, WAL and
+  checkpoint counters but no per-stage split. A cheap follow-up for the next
+  session: a 15 min mainnet catch-up run (fresh datadir, same flags,
+  `-debug=bench`) mined with `profile/leg_stages.py` - that puts the testnet
+  152/88/41/33 ms/blk split against real mainnet block sizes (~5x the payload
+  tx count per block, and the insert cost is linear in that count).
 
 ### S5 — Continuous / passive
 
