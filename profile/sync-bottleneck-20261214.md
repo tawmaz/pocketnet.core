@@ -996,14 +996,36 @@ covers the out-of-the-box comparison.
   S6a; tagged `rev2`). Nothing is compiled while it syncs.
 - Old occupant preserved as `/root/.pocketcoin-test.saved-20261213` (24 GB);
   `/root/.pocketcoin-test.pre-genesis-20261212` untouched.
-- `SCENARIOS="tip tipflush" DURATION=14400`: `tip` window 18:03:12Z →
-  22:03:12Z (harness pid 112976, node pid 112992), `tipflush` starts straight
-  after and runs to ~06:04Z. **Its +14,400 s heartbeat at ~02:04Z is the number
-  we need**, so the 4 h row is complete inside the budget even though the
-  harness would stop that node at 06:04Z; the plan is to stop it by hand just
-  after the 4 h mark (see the 03:00Z automation).
+- `SCENARIOS="tip tipflush" DURATION=14400`: each scenario gets its own 4 h
+  window (harness pid 112976). `tip`: window 18:05:43Z → 22:06:35Z (node pid
+  112992). `tipflush` starts on a freshly wiped datadir immediately after
+  (node pid 120268, window 22:07:56Z → ~02:07:56Z), so **both rows complete
+  inside the overnight budget** — no manual stop needed, and nothing is
+  measured after 02:08Z.
 - Watcher `profile/watch-4h.sh tip 14400` started 18:04:01Z →
   `profile/4h/tip.watch.log` + `tip.peers.txt` (47 samples). Note its
   `cap_frames` counter reads 0 on this build: SQLite reports no frame counters
   for a TRUNCATE checkpoint, so the WAL byte columns and the close-time
   `WAL checkpoint stats` line carry that information instead.
+
+**M4 first row — `tip`, complete 22:06:35Z.** 1,103,721 blocks in 14,452 s =
+**76.37 blk/s** vs `phase2`'s 32.40 blk/s (**+135.7%**), well past the "win"
+threshold, so the "investigate `-sqlwalcap=0`" branch is off the table. WAL
+stayed inside the cap (peak 496 MiB against `-sqlwalcap=512`), 918 cap
+checkpoints with `cap_busy=0` in every sample, RSS peak 3,546 MB, pocketdb
+5.34 GB at h≈1.096 M, 8-11 connections the whole window with the LAN peer up.
+Two readings that matter more than the headline:
+
+1. **The like-for-like number is 2.22x, not 2.36x.** `tip` reached `phase2`'s
+   finishing height 466,938 in 6,484 s where `phase2` took 14,409 s; the raw
+   4 h ratio flatters the December build because it covers blocks up to 1.10 M,
+   which are individually heavier.
+2. **A large share of the win is probably S1, not the WAL work.** The run's own
+   log shows `WebPostProcessor: pausing web indexing during initial block
+   download`, i.e. the `web.*` tables that `phase2` built inline for all 467k
+   blocks are simply deferred out of the December window. That is a legitimate
+   sync-speed improvement (and the tables are reporting-only), but the
+   attribution needs an A/B to be claimed: same December binary with
+   `-webpauseibd=0`, next window. Also still open: the December rate is not
+   monotonic in height (58 blk/s over 250k-500k vs 123 blk/s over 750k-1.0 M),
+   and the rows carry no `-debug=bench` split to explain it.

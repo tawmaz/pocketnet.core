@@ -91,15 +91,70 @@ compiled can be mistaken for what was measured):
 
 | Scenario | Start height | Final height | Blocks | Window | Avg rate |
 |---|---|---|---|---|---|
-| **tip** (December, flusher off) | 0 | *TBD* | *TBD* | 18:03:12Z → 22:03:12Z | *TBD blk/s* |
-| **tipflush** (December, flusher on) | 0 | *TBD* | *TBD* | ~22:05Z → ~02:05Z | *TBD blk/s* |
+| **tip** (December, flusher off) | 240 | **1,103,961** | +1,103,721 | 18:05:43 → 22:06:35 (14,452 s ≈ 4.01 h) | **76.37 blk/s** |
+| **tipflush** (December, flusher on) | 2,611 | *TBD* | *TBD* | 22:07:56 → ~02:08Z | *TBD blk/s* |
 
-Read against `phase2` (466,938 blocks / 32.40 blk/s, same flags, older code):
-**≥ ~500k is a win, within ±7% is "the December work is neutral on this path",
-< ~430k means investigate before shipping** (first suspect: `-sqlwalcap=0`,
-i.e. the TRUNCATE-at-512 MB regime replacing SQLite's ~4 MB auto-checkpoint).
-The `tip`/`tipflush` pair is read with the same ±7% rule; it isolates exactly
-the `-sqlwalflush` triple.
+`died=0` on the `tip` row; the harness stopped it at the window end and started
+`tipflush` on a freshly wiped datadir at 22:06:56.
+
+**Versus `phase2` (466,938 blocks / 32.40 blk/s):** **+135.7%** on the raw
+4 h numbers (76.37 vs 32.40 blk/s), i.e. **2.36x** the blocks in the same
+window. Against the decision rule in section 6 of
+`profile/sync-bottleneck-20261214.md` (≥ ~500k win / ±7% neutral / < ~430k
+investigate `-sqlwalcap=0`), 1,103,961 is **a clear win** — the "investigate"
+branch is not needed.
+
+### Matched-height comparison (the honest one)
+
+Raw blk/s is not a like-for-like comparison: `phase2`'s window ended at height
+467k, while `tip` ran to 1.10 M, and mainnet blocks get larger and denser with
+height — `tip` did strictly *more work per block* on average. Comparing the
+time each run took to **reach the same heights** removes that:
+
+| height reached | `tip` (Dec-14) | `phase2` (Dec-4) | speedup |
+|---|---|---|---|
+| 100,000 | 560 s | 1,383 s | 2.47x |
+| 250,000 | 2,535 s | 5,394 s | 2.13x |
+| **466,938** (`phase2`'s finish) | **6,484 s** | **14,409 s** | **2.22x** |
+
+So the December build reaches `phase2`'s finishing line in **2.22x less time**
+(+122%), and its 4 h window then keeps going to 1.10 M. Interpolated from the
+watcher's 5-minute samples (`profile/4h/tip.watch.log`) and the Dec-4
+heartbeats (`profile/4h-main.log`).
+
+Rate by height band, both runs:
+
+| height band | `tip` blk/s | `phase2` blk/s |
+|---|---|---|
+| 0 – 250k | 107.0 | 46.9 |
+| 250k – 500k | 58.5 | 24.1 (250k – 467k) |
+| 500k – 750k | 112.3 | — |
+| 750k – 1.0 M | 122.6 | — |
+
+Unexplained and worth a follow-up look: the December rate is **not** monotonic
+in height — the 250k–500k band (58 blk/s) is half the 750k–1.0 M band
+(123 blk/s) even though the later blocks are bigger. Mainnet has a known
+activity dip in the mid range, so block *weight*, not block *count*, probably
+explains it; the run has no `-debug=bench` data to prove that (see the note at
+the end of section 6), and the peer mix also changes hour to hour.
+
+### `tip` row, resource and WAL evidence
+
+From `profile/4h/tip.watch.log` (47 samples, every 300 s) and
+`profile/4h/tip.peers.txt`:
+
+| | |
+|---|---|
+| RSS peak | 3,546 MB (plateau from ~h=1.05 M upward; 1.7 GB at h=42k) |
+| WAL peak | 519,985,232 B = 496 MiB — **inside the 512 MB `-sqlwalcap`**, and the WAL returned to a few hundred bytes after each truncation |
+| pocketdb size | 5.34 GB at h=1,095,976 (vs 57 MB at h=42k) |
+| cap checkpoints observed | 918 by the last sample (22:00), **`cap_busy=0` in every sample** |
+| connections | 8–11 the whole window, never 0; 11 at the end; LAN peer `192.168.1.20:37070` present in `getpeerinfo` |
+| close-time `WAL checkpoint stats` lines | **not available**: the harness wipes the datadir for the next scenario (`rm -rf /root/.pocketcoin-test` at 22:06:56), which deletes the run's `debug.log`. The watcher's running tallies above are what survived. (`tipflush`'s debug log *will* survive, because it is the last scenario - copy it out before anything else touches it.) |
+
+The `tipflush` row is read against this `tip` row with the same ±7% rule; that
+pair isolates exactly the `-sqlwalflush` triple, nothing else.
+
 
 ## What changed between the Dec-4 `phase2` row and these rows (confounds)
 
