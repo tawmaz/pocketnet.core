@@ -616,6 +616,11 @@ as a commit. Recorded here as the two measurements to collect before publishing
 the report: peak RSS of `pocketcoind` with `-sqlcachesize=512`, and wall-clock
 restart time with a 512 MB WAL to replay.
 
+*Update 2026-12-12:* the 4 h genesis re-run (section at the end of this doc)
+supplies one of the two — peak RSS ~2.9 GB during mainnet IBD under the standard
+branch config (inside the 4 GB budget). Restart-recovery timing still not
+collected.
+
 ---
 
 ## Findings from the verification pass
@@ -677,3 +682,232 @@ the code. `sqlite3_commit_hook()` returning non-zero turns the `COMMIT` into a
 `SQLITE_CONSTRAINT` (19), not `SQLITE_CONSTRAINT_COMMITHOOK` — the extended code
 does not survive the call the transaction helpers make, the same collapsing that
 R-05 had to work around for the busy codes.
+
+## Testnet chain-sync stall — pre-existing upstream, NOT introduced by this branch
+
+**Verified:** 2026-12-12 · **Verdict:** the stall is inherent to the upstream
+pocketdb indexing design; this branch did not introduce or change it.
+
+### The stall
+
+During testnet IBD the chain froze (ChainActive stopped advancing) while the peer
+kept delivering blocks. A gdb backtrace of the stuck `msghand` thread (LWP 95124):
+
+    ProcessNewBlock → TransRepoInst.InsertTransactions → InsertRegistry
+      → sqlite3_step → sqlite3BtreeIndexMoveto → pread64   (main.sqlite3, ~16 GB in)
+    state: D (disk sleep), wchan folio_wait_bit_common
+
+`InsertTransactions` runs under `LOCK(cs_main)` in `ProcessNewBlock`
+(validation.cpp:4465 → 4527), *before* `ActivateBestChain` (4568). So a slow
+indexing call freezes ChainActive **and** holds `cs_main` (which also blocks
+WebPostProcessor — it was found parked on `cs_main` in `ChainActive()`). Under
+container-storage throttle (PSI io 40–90) the per-string B-tree lookups turn one
+large block into a multi-minute freeze; download-vs-index backpressure then grew
+the heap 3.9 → 7.8 GB (swap 0.7 → 2.1 GB). Restarting only pushed the freeze to
+the next large block (observed at 1,678,744, then 1,682,213, then 1,683,187).
+
+### Why it is not this branch — the diff
+
+Merge-base with `origin/0.22` is `278b2620` (the 0.22 branch head). Diffing that
+against HEAD across the indexing path:
+
+| file | change | relevance |
+|---|---|---|
+| `src/pocketdb/migrations/main.cpp` (Registry schema + `Registry_String` unique index) | **none** | the huge B-tree is upstream's, byte-identical |
+| `src/pocketdb/repositories/TransactionRepository.cpp` | **1 line** | only enriches an error string (`feedRow failed … (sql=<…>)`); `InsertRegistry`/`InsertTransactions`/`_findStringsAndListsToBeInserted` untouched |
+| `src/validation.cpp` | **1 line** | only enriches the "Error indexing social data" log (block hash/height/txs) |
+
+This branch's actual changes — WAL checkpointing (`-sqlwalcap`), the per-connection
+page cache, WebPostProcessor decoupling, the opt-in WAL flush thread, block-download
+timeouts — none of them touch the indexing design. The code that stalls is upstream's.
+
+### Version note
+
+The ask was to test release **0.22.29**; **no such tag exists.** The newest 0.22.x
+tag is **0.22.21**, and this branch is based on **`278b2620`**. An empirical run of
+the base would reproduce identical indexing behaviour *by construction* (same code),
+so the diff is the conclusive check on the *code*. A runtime control run against
+0.22.21 **was** performed — see Empirical confirmation below. (This branch's
+page-cache change is a *tuning* modifier on indexing speed, not the root cause.)
+
+### Root-cause design note (for whoever owns pocketdb indexing)
+
+`Registry (RowId INTEGER PRIMARY KEY, String TEXT NOT NULL)` + `UNIQUE index on
+String` is a **global string-interning table that grows without bound** — every
+txHash, address hash, scriptPubKey and context string in chain history
+(`_findStringsAndListsToBeInserted`). `InsertRegistry` does one `insert or ignore`
+per string, i.e. one B-tree uniqueness descent each, so **indexing cost grows with
+chain height**, and the near-unique strings (txHash, scriptPubKey) buy almost no
+dedup while inflating the index. Under slow storage that is the stall. Candidate
+fixes (not started): in-memory / bloom-filter intern cache to skip the disk
+lookups, stop interning near-unique strings, batch the per-block inserts.
+
+### Empirical confirmation — 0.22.21 control run (2026-12-12)
+
+Built the **0.22.21** tag (`278b2620`, this branch's exact base) in a separate
+worktree and ran it against the same testnet datadir with a clean upstream-only
+config (no `sqlwalcap`/`sqlwalflush`; the base's shared-budget cache math then
+yields ~8 MB/conn read + ~17 MB/conn write, vs this branch's fixed 100 MB).
+
+**Result: 0.22.21 synced smoothly straight through the stall zone and past it.**
+Height 1,682,933 → 1,684,904+ (~570 blk/min, accelerating) while doing *real*
+indexing (`main.sqlite3` write_bytes climbing ~12.5 MB/s), RSS flat at 3.7 GB, no
+D-state pileup. It passed 1,683,187 — where this branch's build had frozen — with
+no stall and no memory growth.
+
+**The confound, stated plainly:** storage was *healthy* during the run (PSI io
+22-48) versus the heavy-throttle bursts (PSI 60-90) that accompanied this branch's
+stall. So this run alone cannot settle whether 0.22.21 is immune or this branch is
+guilty — and the two builds differ in WAL-checkpoint strategy (below), so "identical
+indexing code" does **not** guarantee identical freeze behaviour. The run could not
+reproduce the freeze only because a heavy throttle burst never recurred while it was up.
+
+**Corroboration #1 — the shared data defect:** 0.22.21 logged the *same*
+`Accessor::GetBlock … Transaction::List reconstruct failed - no return data for
+<tx> tx` error (block 547549530…, tx 4f22aa9d…) — a testnet data defect, not
+something this branch introduced.
+
+**Corroboration #2 — the earlier "0.22.21 was faster" reading was a storage
+window, not a build advantage:** see the natural experiment below — once storage
+throttled again, 0.22.21 stalled exactly like this branch's build.
+
+**A sync-critical difference this branch introduced (found after the fact — the
+first verdict missed it).** Base 0.22.21's `SQLiteDatabase.cpp` (478 lines) has **no
+checkpoint logic** — it relies on **SQLite's default autocheckpoint** (~4 MB WAL,
+frequent small passive checkpoints, WAL stays small). This branch (785 lines)
+**disables that** (`sqlite3_wal_autocheckpoint(m_db, 0)`) and **defers to a 512 MB
+WAL** (`maybeCheckpoint`/`runCheckpoint`). Under a WebPostProcessor read-pin our big
+TRUNCATEs cannot reset, so the WAL sits pinned near the cap — a plausible mechanism
+for our build stalling where the base cruised. That is **our** change, not upstream's.
+
+**Verdict (revised — the first pass over-claimed):** the stall *mechanism* (slow
+`InsertRegistry` B-tree reads under throttle) is in byte-identical upstream code, and
+the `reconstruct failed` data defect reproduces on 0.22.21 too. **But this run does
+not exonerate `syncing_performance_optimization`:** the branch changed WAL-checkpoint
+strategy in a sync-critical way, and the control was confounded by storage conditions.
+**Whether the deferred checkpointing — or another patch here — caused the stall or a
+sync slowdown is an OPEN question** needing a controlled test (same storage: our build
+vs base; `sqlwalcap=512` vs `sqlwalcap=0`). "Upstream's fault" is not established.
+
+### Natural experiment — 0.22.21 stalls too (2026-12-12 06:10-06:30 UTC)
+
+The open question above was answered from the other side by an unplanned natural
+experiment: while left running, **the unmodified 0.22.21 control hit the same stall**
+— same datadir, clean upstream config, no branch code at all:
+
+- **ChainActive frozen at 1,684,963 for ~12+ minutes** across every sample
+  (it had been cruising at ~570 blk/min through 1,684,904 under healthy storage).
+- **Peer healthy and far ahead:** `synced_blocks=1,710,238` (**25,275 blocks**
+  beyond the frozen tip), 15 inflight, `lastrecv` = now. Download works;
+  connect/index is frozen — identical signature to this branch's stall.
+- **msghand spinning ~48% CPU, D/R oscillating** (page-fault thrash); one gdb
+  capture caught it in `ActivateBestChain → FindMostWorkChain`
+  (validation.cpp:3132), another earlier in `D` state — CPU-bound work plus
+  major-fault stalls, not a clean deadlock.
+- **The memory death-spiral reproduced:** the node's own `VmSwap` reached
+  **10.16 GB** (RSS 4.5 GB → ~14.7 GB anon footprint), actively growing during
+  the freeze — the same backpressure → heap growth → swap-on-throttled-disk →
+  slower indexing cycle documented for this branch's build.
+- **Under *milder* throttle than this branch's stall:** PSI io avg10 was 14-30
+  during the base's freeze, versus the 60-90 bursts that accompanied this
+  branch's freezes.
+
+**What this settles:** "a patch on `syncing_performance_optimization` caused the
+stall" is now **empirically falsified** — the byte-for-byte base reproduces the
+stall, including the memory spiral, on the same data under (milder) throttling.
+The stall is **environmental (container-storage throttling) × upstream design**
+(synchronous indexing under `cs_main`, unbounded `Registry` interning,
+download-index backpressure).
+
+**What remains open (secondary):** whether this branch's deferred 512 MB WAL
+checkpointing *aggravates* recovery time or depth relative to the base's ~4 MB
+autocheckpoint. Both builds now demonstrably stall under throttle; the checkpoint
+difference could still make ours recover slower (bigger WAL to drain, TRUNCATE
+blocked by reader pins). That is a tuning question, not a cause question — and
+measuring it cleanly requires synchronized storage conditions neither run could
+control for. Given the host's chronic throttle cycles (PSI 8-90 across the day),
+A/B runs on this box cannot isolate it; a healthy-storage benchmark or a
+throttle-controlled environment would be needed.
+
+**Practical consequence for the branch's goal:** no WAL/cache tuning in this
+branch can out-perform the storage bottleneck — under sustained throttling both
+builds freeze on the same upstream code path. The durable fixes are the ones that
+reduce or relocate the synchronous indexing work (Registry/interning redesign;
+decoupling indexing from `cs_main` with bounded queue + download backpressure).
+
+## 4 h genesis sync re-run — 2026-12-12 (branch HEAD `b719a015`)
+
+### Storage bottleneck identified: NFS-backed LXC disk
+
+The host's LXC root disk is a `.raw` file on a **remote volume over NFS**. A
+latency probe (100 random 4 KB `O_DIRECT` reads across the pocketdb file)
+measured **~6 ms/read avg** — 30-100× worse than local SSD; fsync'd writes
+~2 ms. Random 4 KB reads are exactly SQLite's B-tree access pattern, so every
+cache miss is an NFS round-trip. This is the environmental driver behind the
+"burst-credit throttle" hypothesis: the PSI io swings (8→90), the `D`-state
+`folio_wait_bit_common` pileups, and the testnet stalls all track NFS windows.
+An iSCSI migration is under consideration. The recorded Dec 4-5 phases
+(`profile/4h/`) ran on **this same NFS storage**, so today's re-run is
+apples-to-apples with them.
+
+### Design
+
+Genesis reset for comparability — the first re-run attempt resumed from height
+1.72M, which is not comparable to the recorded fresh-start phases (that datadir
+is parked at `/root/.pocketcoin-test.pre-genesis-20261212`). Fresh
+`/root/.pocketcoin-test`, standard branch config (`sqlwalcap=512`,
+`sqlwalflush=0`, reduced rpc threads), started **07:40:52Z from height 0**.
+Peers: the local node `192.168.1.20:37070` plus public mainnet peers, all on
+the same chain (tip 4,150,472) — matching the original runs' multi-peer setup
+(the Dec 4 baseline connected 8+ outbound peers; the Dec 5 run touched 77).
+
+### Results
+
+| Phase | Date | Commit | Build string | What that commit is | 4 h result | Avg rate |
+|---|---|---|---|---|---|---|
+| baseline | Dec 4 | `e089a149` | `0.22.21-e089a149-dirty` (release) | **early branch code**: Phase 1-3 experiments (mutex-leak fix `7ce59e3f`, PocketDb commit batching `8e7bf89e`, pragmas/report) + undocumented local changes | 271,499 from genesis | ~1,127 blk/min |
+| phase1 | Dec 4 | `e089a149` | same | second window of the same build | +7,734 | ~32 blk/min |
+| phase2 | Dec 5 | `278b2620` | `0.22.21-278b2620-dirty` (release) | **pure upstream base** (= tag `0.22.21` = this branch's merge-base) + undocumented local changes | +187,753 (279,233→466,986) | ~780 blk/min |
+| **re-run** | **Dec 12** | **`b719a015`** | branch HEAD, `-O2 -g` build, clean tree | **full branch**: review fixes R-01…R-18, deferred 512 MB WAL cap, per-connection page cache, WebPostProcessor decoupling, checkpoint result-code logging | **571,983 interpolated at the exact 4 h mark** (604,680 recorded at 11:51:09Z, +10 min overshoot) | **~2,383-2,418 blk/min — 3.0× phase2 (base), 2.1× baseline** |
+
+Note the naming trap: the recorded "baseline" was **not** upstream — it was
+early branch code (`e089a149`); phase2 (`278b2620`) was the pure base. So the
+clean **branch-vs-base** comparison on identical storage is `b719a015` vs
+`278b2620`: **~3.0× the rate, ~3.0× the total** (572-605k vs 188k blocks).
+All recorded runs carried undocumented `-dirty` local changes; today's tree is
+clean at `b719a015`.
+
+### Rate vs storage conditions
+
+Window rates swung **949-3,999 blk/min**, tracking the NFS PSI (19-72 across
+the window, logged per check-in in `/root/4h_rerun_20261212.log`). Notably the
+rate **accelerated to 3,206 blk/min in the second half despite PSI 47-60** —
+the opposite of the testnet behaviour, where the same PSI froze the node
+entirely.
+
+### Health (overnight continuation, as of 15:51Z: height 1,112,196, cum avg 2,269)
+
+- RSS **flat ~2.7-2.9 GB for 8+ h** (vs the testnet stall's spiral to 7.8 GB
+  RSS + 2.1 GB swap).
+- Swap drifted 248→963 MB gradually (kernel paging cold pages during sustained
+  throttle windows; no spiral shape — RSS flat, height advancing).
+- WAL cycling cleanly at the 512 MB cap; **zero errors**; no stall signature
+  across multiple PSI 55-72 windows.
+
+### Caveats
+
+- Mainnet IBD blocks below ~1.1M are likely **lighter** than the testnet blocks
+  at 1.68M where the stalls occurred; this run does not prove the stall is
+  gone, only that genesis-to-1.1M IBD on this chain/storage is smooth.
+- 6+ peers from the start (the recorded runs ramped up over time); recorded
+  runs were release builds, today's is `-O2 -g`.
+- NFS conditions were variable and dominant — the 3.0× is a same-conditions
+  comparison, not a promise under all storage states. After an iSCSI migration,
+  re-run the latency probe and a fresh 4 h window for the clean storage
+  comparison.
+
+### Relation to R-17
+
+One of R-17's two pending measurements is now collected: **peak RSS ~2.9 GB**
+during mainnet IBD under the standard branch config (inside the 4 GB budget).
+Restart-recovery timing with a 512 MB WAL replay remains outstanding.

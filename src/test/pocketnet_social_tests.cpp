@@ -17,6 +17,8 @@
 #include "pocketdb/services/Serializer.h"
 #include "pocketdb/pocketnet.h"
 
+#include <algorithm>
+
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_SUITE(pocketnet_social_tests)
@@ -104,6 +106,73 @@ BOOST_FIXTURE_TEST_CASE(pocketnet_ratings, TestChain100Setup)
 	BOOST_CHECK(ToMemPool(mTx, ptx));
 
 
+}
+
+// Verify pocketdb payload-missing diagnostics used by the BLOCK_INCOMPLETE paths
+// (validation.cpp LogIncompleteBlockPayload). These fire when a block's social payload
+// cannot be reconstructed from pocketdb - historically silent (BCLog::CONSENSUS only)
+// and the cause of the recurring sync stalls around old chain fixups.
+BOOST_AUTO_TEST_CASE(incomplete_block_payload_diagnostics)
+{
+    // Coinbase: skipped
+    CMutableTransaction coinbase;
+    coinbase.vin.resize(1);
+    coinbase.vin[0].prevout.SetNull();
+    coinbase.vin[0].scriptSig << OP_0;
+    coinbase.vout.resize(1);
+    coinbase.vout[0] = CTxOut(50 * COIN, CScript() << OP_TRUE);
+
+    // CoinStake: skipped (non-null prevout, >=2 outputs, vout[0] empty)
+    CMutableTransaction coinstake;
+    coinstake.vin.resize(1);
+    coinstake.vin[0].prevout = COutPoint(uint256{uint256::ONE}, 0);
+    coinstake.vout.resize(2);
+    coinstake.vout[0] = CTxOut(0, CScript());
+    coinstake.vout[1] = CTxOut(10 * COIN, CScript() << OP_TRUE);
+
+    // Regular transaction: reported
+    CMutableTransaction regular;
+    regular.vin.resize(1);
+    regular.vin[0].prevout = COutPoint(uint256{uint256::ONE}, 1);
+    regular.vout.resize(1);
+    regular.vout[0] = CTxOut(1 * COIN, CScript() << OP_TRUE);
+
+    // Pocket-style transaction with OP_RETURN payload output: reported
+    CMutableTransaction pocket;
+    pocket.vin.resize(1);
+    pocket.vin[0].prevout = COutPoint(uint256{uint256::ONE}, 2);
+    pocket.vout.resize(2);
+    pocket.vout[0] = CTxOut(0, CScript() << OP_TRUE);
+    pocket.vout[1] = CTxOut(0, CScript() << OP_RETURN << std::vector<unsigned char>(32, 0xab));
+
+    CBlock block;
+    block.vtx = {MakeTransactionRef(coinbase), MakeTransactionRef(coinstake),
+                 MakeTransactionRef(regular), MakeTransactionRef(pocket)};
+
+    std::vector<std::string> lines;
+    LogIncompleteBlockPayload(block, [&lines](const std::string& line) { lines.push_back(line); });
+
+    BOOST_CHECK_EQUAL(lines.size(), 2);
+    BOOST_CHECK(std::find(lines.begin(), lines.end(),
+        strprintf("candidate missing pocketdb payload: tx %s", regular.GetHash().GetHex())) != lines.end());
+    BOOST_CHECK(std::find(lines.begin(), lines.end(),
+        strprintf("candidate missing pocketdb payload: tx %s", pocket.GetHash().GetHex())) != lines.end());
+    BOOST_CHECK(std::none_of(lines.begin(), lines.end(), [&](const std::string& line) {
+        return line.find(coinbase.GetHash().GetHex()) != std::string::npos ||
+               line.find(coinstake.GetHash().GetHex()) != std::string::npos;
+    }));
+
+    // Empty block produces nothing
+    lines.clear();
+    LogIncompleteBlockPayload(CBlock{}, [&lines](const std::string& line) { lines.push_back(line); });
+    BOOST_CHECK(lines.empty());
+
+    // Coinbase-only block: the coinbase is still skipped
+    CBlock cb_only;
+    cb_only.vtx = {MakeTransactionRef(coinbase)};
+    lines.clear();
+    LogIncompleteBlockPayload(cb_only, [&lines](const std::string& line) { lines.push_back(line); });
+    BOOST_CHECK(lines.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

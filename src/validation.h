@@ -16,6 +16,7 @@
 #include <crypto/common.h> // for ReadLE64
 #include <consensus/consensus.h>
 #include <fs.h>
+#include <functional>
 #include <optional.h>
 #include <policy/feerate.h>
 #include <protocol.h> // For CMessageHeader::MessageStartChars
@@ -361,6 +362,10 @@ public:
 CBlockIndex* LookupBlockIndex(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 
 CBlockIndex* LookupBlockIndexWithoutLock(const uint256& hash);
+
+/** Diagnostics for BLOCK_INCOMPLETE paths: passes one line per non-coinbase/coinstake
+ *  transaction of `block` (candidates for a missing pocketdb payload) to `sink`. */
+void LogIncompleteBlockPayload(const CBlock& block, const std::function<void(const std::string&)>& sink);
 
 
 /** Find the last common block between the parameter chain and a locator. */

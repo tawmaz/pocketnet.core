@@ -2974,6 +2974,19 @@ public:
  *
  * The block is added to connectTrace if connection succeeds.
  */
+// Diagnostics for BLOCK_INCOMPLETE ("failed-find-social-payload") paths: social payload of a
+// block could not be reconstructed from pocketdb, or failed the generic pocketnet consensus
+// check. Historically these failures were only visible under BCLog::CONSENSUS, which silenced
+// the recurring sync stalls (including those caused by known historical chain fixups). These
+// helpers emit the offending transactions through an injectable sink so they can be unit-tested.
+void LogIncompleteBlockPayload(const CBlock& block, const std::function<void(const std::string&)>& sink)
+{
+    for (const auto& tx : block.vtx) {
+        if (!tx->IsCoinBase() && !tx->IsCoinStake())
+            sink(strprintf("candidate missing pocketdb payload: tx %s", tx->GetHash().GetHex()));
+    }
+}
+
 bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& chainparams, CBlockIndex* pindexNew, const std::shared_ptr<const CBlock>& pblock, const std::shared_ptr<PocketHelpers::PocketBlock>& pocketBlockPart, ConnectTrace& connectTrace, DisconnectedBlockTransactions &disconnectpool)
 {
     AssertLockHeld(cs_main);
@@ -2999,6 +3012,13 @@ bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& ch
     {
         if (!PocketServices::Accessor::GetBlock(blockConnecting, pocketBlock))
         {
+            // This block's social payload could not be reconstructed from pocketdb. The old
+            // code hid this behind BCLog::CONSENSUS, which made the resulting sync stall
+            // completely silent. Log unconditionally, and dump the offending transactions so
+            // historical chain screwups can be identified on mainnet as well as testnet.
+            LogPrintf("ERROR: ConnectTip: pocketdb payload reconstruct FAILED for block %s (height %d) - marking block incomplete and re-requesting\n",
+                pindexNew->GetBlockHash().GetHex(), pindexNew->nHeight);
+            LogIncompleteBlockPayload(blockConnecting, [](const std::string& line) { LogPrintf("ERROR:   %s\n", line); });
             pindexNew->nStatus &= ~BLOCK_HAVE_DATA;
             return state.Invalid(BlockValidationResult::BLOCK_INCOMPLETE, "failed-find-social-payload", "", true);
         }
@@ -3010,6 +3030,10 @@ bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& ch
 
     if (auto[ok, result] = PocketConsensus::SocialConsensusHelper::Check(blockConnecting, pocketBlock, pindexNew->nHeight); !ok)
     {
+        // Same silent-failure trap as above: the reason is only logged under BCLog::CONSENSUS.
+        LogPrintf("ERROR: ConnectTip: social consensus Check FAILED for block %s (height %d) with result %d (%s) - marking block incomplete and re-requesting\n",
+            pindexNew->GetBlockHash().GetHex(), pindexNew->nHeight, (int)result,
+            PocketConsensus::SocialConsensusResultString((PocketConsensus::SocialConsensusResult)result));
         pindexNew->nStatus &= ~BLOCK_HAVE_DATA;
         return state.Invalid(BlockValidationResult::BLOCK_INCOMPLETE, "failed-find-social-payload", "", true);
     }
@@ -4492,6 +4516,12 @@ bool ChainstateManager::ProcessNewBlock(BlockValidationState& state, const CChai
 
             if (auto[ok, result] = PocketConsensus::SocialConsensusHelper::Check(*pblock, pocketBlock, checkHeight); !ok)
             {
+                // Make silent social-consensus rejections visible on mainnet too (e.g. known
+                // historical chain screwups). Visibility only - no behavior change here.
+                LogPrintf("ERROR: ProcessNewBlock: social consensus Check FAILED for block %s (height %d) with result %d (%s) - marking block incomplete and re-requesting\n",
+                    hash, checkHeight, (int)result,
+                    PocketConsensus::SocialConsensusResultString((PocketConsensus::SocialConsensusResult)result));
+
                 if (_pindex)
                     _pindex->nStatus &= ~BLOCK_HAVE_DATA;
 
