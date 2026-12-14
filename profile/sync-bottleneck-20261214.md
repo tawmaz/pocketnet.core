@@ -787,30 +787,71 @@ collisions in the S2 leg) — plus the shared `Index` lock-retry loop behind
   off** (`-sqlwalflush=0`); keep/drop is decided by the mainnet `tip`/`tipflush`
   pair below, which is the only throughput-valid A/B. Full write-up
   `s2dv2_leg_20261214.md`.
-- 17:5xZ **S4 vs E4 decision (from the s2dv2 accept split, first leg with
-  `-debug=bench`, miner `/root/leg_stages.py`)**: `Accept SQLite` dominates
-  everything — **152.5 ms/blk = 62.5 % of wall clock**, vs `Connect block`
-  87.5, `Consensus validation` 40.5, `SQLite indexing` 33.1, and the post-process
-  indexers `IndexChain` 13.6 / `IndexBlock` 13.6 / `IndexRatings` 13.4 /
-  `IndexModeration` 2.2 / `IndexBadges` 0.7; `Lock cs_main` 0.00 ms/blk (no
-  `cs_main` wait during IBD, consistent with S6a); `Accept LeveDb` 0.2 ms/blk
-  (dead path). Subtracting the WAL checkpoint's 36 ms/blk leaves **~116 ms/blk
-  of PocketDb statement + commit work with no counters inside it**. Decision:
-  **E4 (accept-path / payload-source counters) before S4 (RowidWriter / PREPOP
-  promotion)** — S4 changes the insert path, and we cannot yet aim it or prove
-  it; E4 is diagnostics-only, so it costs one leg with `debug=bench` and no
-  consensus surface. S4's PREPOP bench stays queued behind it.
+- 17:5xZ **accept-path split, first leg with `-debug=bench` (miner now
+  `profile/leg_stages.py`; `profile/leg_bench.py` expects a different bench
+  shape and prints nothing for this build)**, 3,692 blocks: `Accept SQLite`
+  **152.5 ms/blk = 62.5 % of wall clock**, `Connect block` 87.5, `Consensus
+  validation` 40.5, `SQLite indexing` 33.1, `IndexChain` 13.6 / `IndexBlock`
+  13.6 / `IndexRatings` 13.4 / `IndexModeration` 2.2 / `IndexBadges` 0.7,
+  `Checking rewards` 6.4, `Sanity checks` 1.9, `Load block from disk` 0.25,
+  `Accept LeveDb` 0.20, `Lock cs_main` 0.00.
+- ~18:20Z **S4 vs E4 ordering - decided, and an earlier guess here corrected.**
+  My first read of that split (written ~17:5xZ) said the 152 ms/blk was
+  "un-attributed PocketDb work" and that E4 step 0 (payload-source counters)
+  therefore had to come first. That was wrong: reading the timer code,
+  `-- Accept SQLite:` (`validation.cpp:4613-4618`) brackets *only*
+  `PocketDb::TransRepoInst.InsertTransactions(*pocketBlock)` (`:4602`), so the
+  152 ms/blk is already attributed to one function - the pocketdb payload
+  insert - and after the WAL cap checkpoint's 36 ms/blk (which runs inside that
+  insert's `Commit()`) about **116 ms/blk is statement execution**. That is
+  exactly the code `RowidWriter` would replace, so **the PREPOP/insert-batch
+  benchmark (`src/test/pocketdb_insert_batch_tests.cpp`, already written, IO
+  heavy so it may only run with no node syncing) moves to the front of the
+  queue**. E4's hand-off round-trip turns out not to be paid on testnet IBD at
+  all: `- Load block from disk:` (`:3014-3049`) *includes* the
+  `if (!pocketBlockPart) Accessor::GetBlock(...)` payload re-read and averaged
+  **0.25 ms/blk**, which cannot hide a 400-row db read. E4 step 0 is still
+  worth the ~15 lines of diagnostics - mainnet connects many blocks per
+  `ActivateBestChain`, so there the db path may well be the common case - but
+  it gates nothing and does not explain the testnet cost. (`Lock cs_main`
+  0.00 ms/blk again shows no `cs_main` wait during IBD, matching S6a.)
 
-## 4. Expected payoff (revised after E1)
+## 4. Expected payoff (revised 18:2xZ after the s2dv2 `-debug=bench` split)
 
-Current ceiling ≈ 400 blk/min (median ~150 ms/blk consensus critical path);
-observed steady ~340. S1 (web throttle) frees a core, cuts WAL commits and
-`cs_main` acquisitions, and should lift throughput toward 500–700 blk/min
-plus remove most RPC freezes. S2 (checkpoint relocation) targets the
-multi-second spikes that currently run inline on consensus threads. S3/S4
-then attack the remaining ~100 ms/blk of pocketdb work and plausibly reach
-800–1,200 blk/min. Net: catch-up ~7 days → ~2–3
-days, with the BIP30 crossing (S5) as a known wildcard.
+Measured on the s2dv2 leg (3,692 blocks, 900 s, testnet catch-up rate ~246
+blk/min), per block of wall clock, from the bench timers themselves
+(`profile/leg_stages.py`):
+
+| path | ms/blk | what it is |
+|---|---|---|
+| `-- Accept SQLite` | **152.5** | `TransRepoInst.InsertTransactions` - the pocketdb payload insert, incl. its `Commit()` and therefore the WAL cap TRUNCATE (36.5 of it) |
+| `- Connect block` | 87.5 | consensus validation 40.5 + `SQLite indexing` 33.1 (the four `Index*` writers) + rewards 6.4 + sanity 1.9 |
+| everything else | ~1 | block read, payload re-read (never taken), LevelDB accept, `cs_main` wait 0.00 |
+
+Those two timers alone sum to **886 s of a 900 s window**: at this rate the
+msghand thread is not waiting for blocks, it is inside those two calls — and
+only ~70 ms/blk of the 240 ms/blk is msghand *CPU* (from the 10 ms cpu-log
+samples), so most of the rest is blocking inside SQLite (disk and locks), not
+computation. That makes the lever I/O shape — WAL/checkpoint behaviour, commit
+batching, statement count — rather than CPU or threads. Target list, ordered by
+measured cost:
+
+1. **The insert (152 ms/blk)**: 36 ms is the WAL cap checkpoint (S2 territory,
+   see the cap-rework note) and ~116 ms is statement execution — which is what
+   `RowidWriter`/PREPOP would attack, and its benchmark already exists
+   (`src/test/pocketdb_insert_batch_tests.cpp`). Run it (no node syncing) before
+   writing production code for it.
+2. **`SQLite indexing` (33 ms/blk)**: S4-core (hand the parsed tx models to
+   `CPP::Index`, stop `IndexRatings` re-SELECTing rows the same block wrote).
+3. **Consensus validation (40 ms/blk)**: S3's statement-shape work was a dead
+   end, so this needs a fresh look at what the 40 ms actually is.
+
+S1 (web throttle) and S6a are what make those numbers reachable at all (they
+remove the writer contention and the second core's interference); S2's flusher
+is still default-off pending the mainnet pair. The old "400 blk/min ceiling"
+framing is replaced by this: the accept path costs ~240 ms/block, so the
+realistic ceiling at current block sizes is **~250 blk/min per node thread**
+and every ms/blk cut moves throughput roughly 1:1 while supply allows.
 
 ## 5. Standing rules for all of the above
 
