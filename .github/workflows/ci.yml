@@ -6,10 +6,10 @@
 #   windows-mingw  mingw-w64 cross-build via the depends system (headless,
 #                  NO_QT=1), cached depends tree
 #   macos-arm64    native brew-based build on Apple Silicon (BDB 5.3.28,
-#                  OpenSSL 3.5.x, source-built libevent 2.1.13) + unit suite.
-#                  NOT depends: darwin.mk pins Xcode 12.2-era SDK provisioning
-#                  and native_biplist's URL is 410 Gone (upstream's macos jobs
-#                  fail the same way).
+#                  OpenSSL 3.5.x, boost@1.85, source-built libevent 2.1.13)
+#                  + unit suite. NOT depends: darwin.mk pins Xcode 12.2-era
+#                  SDK provisioning and native_biplist's URL is 410 Gone
+#                  (upstream's macos jobs fail the same way).
 #
 # Nightly functional tests live in nightly.yml (default branch, schedule trigger).
 #
@@ -174,7 +174,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install dependencies (brew)
-        run: brew install autoconf automake libtool pkg-config boost berkeley-db@5 openssl@3 zeromq
+        # boost@1.85, NOT plain boost: boost >= 1.87 removed asio's io_service
+        # (and friends), which this 0.21-era tree's websocket code (src/websocket/
+        # ws.h - compiled unconditionally, included from init.cpp/validation.h)
+        # still uses. First real macOS run (2026-12-14, run 49320476824) died on
+        # exactly that with brew boost 1.92. 1.85 matches the API generation the
+        # tree is proven with (Debian trixie = 1.83) and has an arm64_tahoe
+        # bottle, so macos-26 runners install it without a source build.
+        run: brew install autoconf automake libtool pkg-config boost@1.85 berkeley-db@5 openssl@3 zeromq
 
       - name: Build libevent 2.1.13-stable against brew openssl@3
         run: |
@@ -206,27 +213,32 @@ jobs:
           SSL3=$(brew --prefix openssl@3)
           BDB5=$(brew --prefix berkeley-db@5)
           BREWP=$(brew --prefix)
+          BREWBOOST=$(brew --prefix boost@1.85)
           export PKG_CONFIG_PATH="$DEPOT/lib/pkgconfig:$SSL3/lib/pkgconfig:$BREWP/lib/pkgconfig"
-          export CPPFLAGS="-I$DEPOT/include -I$SSL3/include -I$BDB5/include -I$BREWP/include"
-          export LDFLAGS="-L$DEPOT/lib -L$SSL3/lib -L$BDB5/lib -L$BREWP/lib"
+          # boost@1.85 is keg-only: its include/lib are NOT in the default
+          # /opt/homebrew paths, so point at them explicitly (BREWP stays on
+          # the path for the linked formulas, e.g. zeromq).
+          export CPPFLAGS="-I$DEPOT/include -I$SSL3/include -I$BDB5/include -I$BREWBOOST/include -I$BREWP/include"
+          export LDFLAGS="-L$DEPOT/lib -L$SSL3/lib -L$BDB5/lib -L$BREWBOOST/lib -L$BREWP/lib"
           # brew's berkeley-db@5 is keg-only and configure's brew auto-detect
           # looks for the long-gone berkeley-db4 formula, so point it explicitly.
           export BDB_CFLAGS="-I$BDB5/include"
           export BDB_LIBS="-L$BDB5/lib -ldb_cxx"
           ./autogen.sh
           # Handoff configure flags verbatim (+ --enable-tests for the unit suite),
-          # plus two boost tweaks for Homebrew's boost >= 1.89:
+          # plus two boost tweaks:
           #   --with-boost-libdir: AX_BOOST_BASE never probes /opt/homebrew, so
           #     BOOST_LDFLAGS stays empty and the AX_BOOST_* ls-based enumeration
-          #     finds no libraries at all
-          #   --with-boost-system=no: boost 1.89 removed the empty libboost_system
-          #     stub (System has been header-only since 1.69); the tree uses no
-          #     BOOST_SYSTEM_LIB symbols and no HAVE_BOOST_SYSTEM
+          #     finds no libraries at all. Points at the keg-only boost@1.85.
+          #   --with-boost-system=no: not needed on 1.85 (the empty libboost_system
+          #     stub still exists; it was removed in 1.89) but harmless - the tree
+          #     uses no BOOST_SYSTEM_LIB symbols - and keeps the recipe robust if
+          #     boost is ever bumped.
           ./configure --without-gui --with-incompatible-bdb --disable-bench \
             --without-miniupnpc --disable-shared --with-pic --enable-benchmark=no \
             --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
             --enable-experimental --enable-tests \
-            --with-boost-libdir="$(brew --prefix)/lib" --with-boost-system=no
+            --with-boost-libdir="$BREWBOOST/lib" --with-boost-system=no
           make -j"$(sysctl -n hw.ncpu)"
           make check
 
