@@ -14,6 +14,7 @@
 #include <atomic>
 #include <functional>
 #include <iostream>
+#include <mutex>
 #include <thread>
 
 #include "pocketdb/migrations/base.h"
@@ -91,6 +92,18 @@ namespace PocketDb
         // checkpoint entry points read or write it, and each connection has its
         // own; a successful TRUNCATE or an empty WAL resets it to 0.
         int m_ckpt_position{0};
+
+        // Cap-checkpoint counters + retry backoff (diagnostics and rate control,
+        // see maybeCheckpoint).
+        std::atomic<int> m_cap_attempts{0};
+        std::atomic<int> m_cap_busy{0};
+        std::atomic<int> m_cap_skipped{0};
+        std::atomic<int> m_bg_preflushes{0};
+        std::atomic<long long> m_bg_frames{0};
+        int64_t m_cap_retry_after_ms{0};
+        int m_cap_backoff_ms{0};
+
+        void ArmCapRetryBackoff(int64_t now_ms, bool failed);
 
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);
@@ -191,6 +204,29 @@ namespace PocketDb
         // which uses it to decide when the WAL is big enough to pre-flush.
         size_t GetWalFileSize() const;
 
+        // WAL checkpoints must not overlap. They usually come from different
+        // sqlite3 handles: the commit path checkpoints the Chain write handle
+        // while the background flusher (-sqlwalflush) opens its OWN connection to
+        // main+web (WalController::Worker), and SQLite lets only one checkpoint
+        // per database run at a time - the second returns SQLITE_BUSY right away
+        // because both entry points set busy_timeout = 0. Measured in the s2d
+        // testnet leg (2026-12-14, 16:22-16:30): 659 cap checkpoints failed that
+        // way in eight minutes while the WAL sat just above the cap, against 0
+        // busy out of 66 in the flusher-off controls. The lock is process-wide
+        // (static) because those actors live in different SQLiteDatabase
+        // instances; checkpoints are rare (about one a minute) and short, so
+        // serialising them globally costs nothing.
+        //
+        // Lock order, to keep shutdown cycle-free: the flusher worker holds
+        // WalController's _running_mutex for its whole loop and then takes this
+        // mutex; nothing holding this mutex ever takes _running_mutex. The commit
+        // path holds its connection lock (BeginTransaction contract) and then
+        // takes this one only with try_lock, so a commit never waits behind the
+        // flusher's copy - it just lets the next commit truncate.
+        //
+        // Public so a test can hold it and prove the commit-path skip path.
+        static std::mutex& CheckpointMutex();
+
         // TRUNCATE-mode checkpoint: copies the WAL into the database files AND
         // resets the WAL write offset, so the file returns to 0. Only the
         // writing connection may run one: it does it right after its own commit,
@@ -200,12 +236,40 @@ namespace PocketDb
         // (S2c leg) and grew the WAL file to 8 GB.
         WalCheckpointInfo runCheckpoint(const char* reason);
 
+        // The checkpoint body, with CheckpointMutex() already held. Call it
+        // directly only from a place that owns the lock (maybeCheckpoint via
+        // try_lock); everyone else uses runCheckpoint / preFlushWal.
+        WalCheckpointInfo runCheckpointLocked(const char* reason);
+
         // PASSIVE-mode checkpoint for the background flusher (-sqlwalflush):
         // copies the already-committed frames into the database file. It never
         // waits, never blocks a reader or a writer, and never resets the WAL
         // write offset - so all it does is shrink the copy work that the writer's
         // own TRUNCATE has to do inline. The flusher must never TRUNCATE.
         WalCheckpointInfo preFlushWal(const char* reason);
+
+        // What the commit path's cap checkpoints did since this handle opened:
+        // attempts, attempts that came back SQLITE_BUSY, and attempts skipped
+        // because the background flusher already held the checkpoint lock when
+        // try_lock ran. (Skips because the handle is still inside its retry
+        // window are not counted: they cost nothing, and the whole point of the
+        // window is that the attempt rate follows the clock instead of the commit
+        // count.) Diagnostics only; logged once per handle at close, and read by
+        // the WAL tests to prove the flusher and the commit path do not collide.
+        struct WalCheckpointStats
+        {
+            int cap_attempts = 0;
+            int cap_busy = 0;
+            int cap_skipped = 0;
+            int bg_preflushes = 0;
+            long long bg_frames = 0;
+        };
+
+        WalCheckpointStats GetWalCheckpointStats() const
+        {
+            return WalCheckpointStats{m_cap_attempts.load(), m_cap_busy.load(), m_cap_skipped.load(),
+                m_bg_preflushes.load(), m_bg_frames.load()};
+        }
 
         // True while the background flusher thread is alive with its connection
         // open, i.e. a PASSIVE pre-copier is working. Diagnostics only: the

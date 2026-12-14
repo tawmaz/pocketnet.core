@@ -482,6 +482,22 @@ namespace PocketDb
             runCheckpoint("close");
         }
 
+        if (!isReadOnlyConnect && m_db)
+        {
+            // One authoritative line per write handle instead of grepping the
+            // per-checkpoint lines: the s2d leg produced 659 "cap busy" lines
+            // before the checkpoint paths were serialised, and counting them was
+            // a grep over a 90 mb log. Two handles print this at shutdown: the
+            // background flusher's own connection (its preflush counters) and the
+            // Chain write handle (its cap counters) - m_db_path tells them apart.
+            const WalCheckpointStats stats = GetWalCheckpointStats();
+            if (stats.cap_attempts || stats.cap_busy || stats.cap_skipped || stats.bg_preflushes)
+                LogPrintf("PocketDb: WAL checkpoint stats (%s): cap attempts=%d busy=%d skipped=%d, "
+                          "preflush cycles=%d copied=%lld frames\n",
+                    m_db_path, stats.cap_attempts, stats.cap_busy, stats.cap_skipped,
+                    stats.bg_preflushes, stats.bg_frames);
+        }
+
         int res = sqlite3_close(m_db);
         if (res != SQLITE_OK)
             LogPrintf("Error: %s: %d; Failed to close database %s: %s\n", __func__, res, m_file_path, sqlite3_errstr(res));
@@ -771,6 +787,11 @@ namespace PocketDb
         if (!m_db)
             return WalCheckpointInfo{};
 
+        // Same database as the commit path's cap checkpoint: queue rather than
+        // collide (see CheckpointMutex). This is the background thread, so
+        // waiting here costs nothing on the commit path.
+        std::lock_guard<std::mutex> lock(CheckpointMutex());
+
         const size_t walBefore = GetWalFileSize();
 
         // Never wait for readers (see ScopedNoBusyWait). PASSIVE is the
@@ -805,6 +826,9 @@ namespace PocketDb
         info.frames_moved = std::max(0, info.n_ckpt - m_ckpt_position);
         m_ckpt_position = (info.n_log == 0 ? 0 : info.n_ckpt);
 
+        ++m_bg_preflushes;
+        m_bg_frames += info.frames_moved;
+
         // Logged only when frames actually moved, otherwise a 1 s cycle would
         // spam debug.log during IBD.
         if (info.frames_moved > 0 || (ret != SQLITE_OK && (ret & 0xff) != SQLITE_BUSY))
@@ -816,7 +840,24 @@ namespace PocketDb
         return info;
     }
 
+    std::mutex& SQLiteDatabase::CheckpointMutex()
+    {
+        // Created on first use, never destroyed: a shutdown-path checkpoint may
+        // take it long after static-init order could matter.
+        static std::mutex m;
+        return m;
+    }
+
     SQLiteDatabase::WalCheckpointInfo SQLiteDatabase::runCheckpoint(const char* reason)
+    {
+        // Queues behind a PASSIVE pre-flush instead of colliding with it (see
+        // CheckpointMutex). Used by the close-time checkpoint and by the tests;
+        // the commit path uses maybeCheckpoint(), which never blocks.
+        std::lock_guard<std::mutex> lock(CheckpointMutex());
+        return runCheckpointLocked(reason);
+    }
+
+    SQLiteDatabase::WalCheckpointInfo SQLiteDatabase::runCheckpointLocked(const char* reason)
     {
         WalCheckpointInfo info;
         if (!m_db)
@@ -898,6 +939,15 @@ namespace PocketDb
         if (info.wal_after >= m_wal_cap_bytes && m_wal_cap_bytes > 0)
             LogPrintf("PocketDb: WAL checkpoint (%s) completed, but the WAL is still %zu bytes "
                       "(cap %zu bytes)\n", reason, info.wal_after, m_wal_cap_bytes);
+        else if (info.n_log == 0 && info.wal_before > 0)
+            // A TRUNCATE checkpoint restarts the WAL header, so SQLite reports
+            // nLog = nCkpt = 0 afterwards and the frame counters say nothing
+            // (SQLite: the output values are not meaningful for TRUNCATE). The
+            // file sizes still tell the whole story for stall attribution, so
+            // log those instead of a meaningless "copied 0 of 0 frames".
+            LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes in %.3f s "
+                      "(TRUNCATE reports no frame counters)\n",
+                reason, info.wal_before, info.wal_after, info.seconds);
         else
             LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes, copied %d of %d frames "
                       "in %.3f s\n",
@@ -913,15 +963,69 @@ namespace PocketDb
         if (m_wal_cap_bytes == 0)
             return;   // deferred checkpoints disabled; the built-in per-commit autocheckpoint applies
 
-        if (GetWalFileSize() < m_wal_cap_bytes)
+        const size_t wal_bytes = GetWalFileSize();
+        if (wal_bytes < m_wal_cap_bytes)
             return;
+
+        // The file size is a high-water mark, not the amount of un-checkpointed
+        // data: once the WAL has been this big it stays "over cap" until a
+        // TRUNCATE resets the write offset, so this test passes on many
+        // consecutive commits. After a failed attempt (busy, or the flusher holds
+        // the checkpoint lock) back off instead of retrying every commit - the
+        // s2d leg produced 659 pointless attempts in eight minutes that way - but
+        // never throttle a healthy cycle, so the controls' behaviour is unchanged.
+        const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (now < m_cap_retry_after_ms)
+            return;
+
+        // The background flusher checkpoints the same databases from its own
+        // connection. Take the lock only if it is free: waiting here would put
+        // the flusher's copy time on the commit path, which is the hitch the S2c
+        // design note warns about, so this commit just skips and the next one
+        // truncates.
+        std::unique_lock<std::mutex> lock(CheckpointMutex(), std::try_to_lock);
+        if (!lock.owns_lock()) {
+            ++m_cap_skipped;
+            ArmCapRetryBackoff(now, true);
+            return;
+        }
+
+        ++m_cap_attempts;
 
         // This runs on the writing connection right after its own commit, which
         // is the only place a TRUNCATE checkpoint reliably succeeds (see the
         // -sqlwalflush notes in SQLiteDatabase.h). When the background flusher is
         // alive it has already copied most of these frames into the database
         // file, so the copy work left here is roughly its lag behind the writer.
-        runCheckpoint("cap");
+        const WalCheckpointInfo info = runCheckpointLocked("cap");
+        const bool failed = info.result != SQLITE_OK
+            // A checkpoint that reports success but still leaves the WAL over the
+            // cap (TRUNCATE refused, PASSIVE copied instead) did not reset the
+            // write offset either: retry it at a bounded rate rather than on every
+            // following commit, or the WAL file grows while every commit pays for
+            // a copy.
+            || info.wal_after >= m_wal_cap_bytes;
+        if (info.result != SQLITE_OK && (info.result & 0xff) == SQLITE_BUSY)
+            ++m_cap_busy;
+        ArmCapRetryBackoff(now, failed);
+    }
+
+    void SQLiteDatabase::ArmCapRetryBackoff(int64_t now_ms, bool failed)
+    {
+        // 500 ms, doubling up to 4 s while the WAL stays un-truncatable. At the
+        // ~10 mb/s write rate measured during testnet IBD, a 4 s window adds
+        // about 40 mb over the cap - the point is to bound the retry rate without
+        // letting the WAL file run away, which is what the suppressed commit path
+        // in S2c looked like (7.95 gb). A skip is transient by nature (the
+        // flusher yields at the end of its copy, a second or two later), so a
+        // long backoff would only delay the truncate it wants; but the retry never
+        // goes back to one attempt per commit, because when truncation is
+        // impossible, more attempts do not make it possible. A healthy cycle (the
+        // WAL really truncated) resets the window, so the flusher-off controls
+        // behave exactly as before.
+        m_cap_backoff_ms = failed ? std::min(4000, std::max(500, m_cap_backoff_ms * 2)) : 0;
+        m_cap_retry_after_ms = now_ms + m_cap_backoff_ms;
     }
 
     string SQLiteDatabase::GetPragmaValue(const string& pragmaName)
