@@ -95,7 +95,7 @@ namespace pocketdb_insert_batch_tests
     static vector<Sample> LoadSamples(const fs::path& path, vector<string>& problems)
     {
         vector<Sample> samples;
-        ifstream file(path);
+        ifstream file(path.string());
         if (!file.is_open()) {
             problems.emplace_back("cannot open " + path.string());
             return samples;
