@@ -64,3 +64,69 @@ No scenario recorded any errors, deaths, or startup failures (`died=0` on all th
 - **Phase 2 is the substantial win**: +72% over baseline and +67% over Phase 1 in this controlled fresh-datadir experiment. Committed as `8e7bf89e`. It holds the connection mutex for exactly one commit per block instead of 4–6, which is the single biggest write-path reduction. The earlier warm-cache regression signal should be treated as a confounded measurement, not a reliable rejection.
 - Keep `-sqlcachesize=512` alongside `-sqlsync=normal` at launch; for nodes that restart frequently, evaluate a smaller cache (the 512 MB cache is oversized until warm).
 - The Phase 3 report in `profile/report.md` documents the older warm-cache comparison and still holds for that scenario.
+
+---
+
+# December 14 re-run — `rev2` build, same protocol
+
+**Date:** 2026-12-14/15 (UTC). **Harness:** unchanged (`profile/run-4h-test.sh`,
+4 h window that starts when height > 0, fresh datadir, LAN peer + internet
+peers). **Purpose:** re-measure the cold mainnet sync with the December branch
+work, and A/B the one new runtime option (`-sqlwalflush`) at mainnet rates.
+
+**Build under test** (both December rows, frozen before launch so nothing later
+compiled can be mistaken for what was measured):
+
+| | |
+|---|---|
+| Binaries | `bin/pocketcoind-tip` sha1 `f86e0f00ca0c25a06fa4696eddb9a753ab932104`, `bin/pocketcoin-cli-tip` sha1 `1872c2d014b9df5f2e4aa47eebfeca20d06ed694` |
+| Source | `4559b9cf` on `syncing_performance_optimization`, tag **`rev2`** |
+| Contains | Phase 2 (`8e7bf89e`, an ancestor) **plus** S1 IBD web-indexer pause (`-webpauseibd`, default on), S2d WAL cap→TRUNCATE + checkpoint serialisation + bounded retry backoff (flusher default off), S3b prevblock cache, S6a web attach split. The "PREPOP" insert work is **test-only** (`POCKETDB_INSERT_PREPOP` in `src/test/pocketdb_insert_batch_tests.cpp`) — a benchmark knob for the insert path, not production code |
+| Flags `tip` | `-static -rest -datadir=/root/.pocketcoin-test -addnode=192.168.1.20:37070 -sqlsync=normal -sqlcachesize=512` — deliberately identical to the Dec-4 `phase2` row |
+| Flags `tipflush` | same + `-sqlwalflush=2 -sqlwalflushcap=16 -sqlflushcachesize=32` |
+| Launched | `tip` 18:03:12Z (node pid 112992), `tipflush` immediately after it stops |
+| Supply check | 10 outbound full-relay peers within 4 min, including the LAN peer `192.168.1.20:37070`; all at headers height 4,153,998 (verified 18:07Z and 18:13Z) |
+
+## Results (December)
+
+| Scenario | Start height | Final height | Blocks | Window | Avg rate |
+|---|---|---|---|---|---|
+| **tip** (December, flusher off) | 0 | *TBD* | *TBD* | 18:03:12Z → 22:03:12Z | *TBD blk/s* |
+| **tipflush** (December, flusher on) | 0 | *TBD* | *TBD* | ~22:05Z → ~02:05Z | *TBD blk/s* |
+
+Read against `phase2` (466,938 blocks / 32.40 blk/s, same flags, older code):
+**≥ ~500k is a win, within ±7% is "the December work is neutral on this path",
+< ~430k means investigate before shipping** (first suspect: `-sqlwalcap=0`,
+i.e. the TRUNCATE-at-512 MB regime replacing SQLite's ~4 MB auto-checkpoint).
+The `tip`/`tipflush` pair is read with the same ±7% rule; it isolates exactly
+the `-sqlwalflush` triple.
+
+## What changed between the Dec-4 `phase2` row and these rows (confounds)
+
+These rows are not a single-variable comparison even though the flag line is
+identical. Known differences, all part of "the December work" but worth naming
+because they move the same levers:
+
+| change | Dec-4 `phase2` (`8e7bf89e`) | December `tip` |
+|---|---|---|
+| WAL checkpoint regime | SQLite default: auto-checkpoint around every 4 MB of WAL, no explicit cap option | `-sqlwalcap=512` (MB) with a TRUNCATE checkpoint on the commit path, serialised by a process-wide checkpoint mutex |
+| `-sqlsync` default | `full` unless passed | `normal` by default (the row passes it explicitly, so no difference here) |
+| S1 web throttle during IBD (`-webpauseibd`, default on) | absent — `phase2` built the reporting-only `web.*` tables inline for every block in its window | **active for the whole window**, verified in the run log: `18:03:15Z WebPostProcessor: pausing web indexing during initial block download`. So the December rows defer the web backlog until IBD ends and do strictly less work per block; a December win is partly "web indexing moved out of the measured window" rather than a like-for-like write-path speedup |
+| S3b prevblock cache | absent | present |
+| S6a web attach split | absent | present |
+| background WAL flusher | absent | present in the binary, **off** in `tip`, **on** in `tipflush` |
+| machine/network | same host, same LAN peer | same host; peer set differs run to run (10 peers here) |
+
+## Notes captured during the December run
+
+- Watcher `profile/watch-4h.sh` samples every 300 s into
+  `profile/4h/<tag>.watch.log` (height, blk/min, RSS, WAL bytes, pocketdb size,
+  connections, cap-checkpoint tallies) and dumps raw `getpeerinfo`/`getnettotals`
+  into `profile/4h/<tag>.peers.txt` when its window ends.
+- Its `cap_frames` column reads 0 on this build by design: SQLite reports no
+  frame counters for a TRUNCATE checkpoint, so the WAL byte columns plus the
+  close-time `PocketDb: WAL checkpoint stats (…)` line carry that evidence.
+- First sample (18:09Z, h=42,024): RSS 1.7 GB, WAL 5 MB, 8 connections,
+  16 cap checkpoints, **0 busy**. Early-mainnet blocks are near-empty, so the
+  first hour's blk/min is not representative of the 4 h average — the Dec-4 rows
+  show the same shape.

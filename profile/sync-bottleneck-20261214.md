@@ -839,8 +839,12 @@ measured cost:
 1. **The insert (152 ms/blk)**: 36 ms is the WAL cap checkpoint (S2 territory,
    see the cap-rework note) and ~116 ms is statement execution — which is what
    `RowidWriter`/PREPOP would attack, and its benchmark already exists
-   (`src/test/pocketdb_insert_batch_tests.cpp`). Run it (no node syncing) before
-   writing production code for it.
+   (`src/test/pocketdb_insert_batch_tests.cpp`, `POCKETDB_INSERT_PREPOP`). Run
+   it (no node syncing) before writing production code for it. The cost is
+   **linear in the block's payload transaction count** (`/root/leg_acceptfit.py`
+   on the s2dv2 log: `ms/blk = 24.6 + 2.764 x payload_tx`, and the per-tx term
+   is 84 % of the timer) — so the unit of work to optimise is one social
+   transaction, not one block, and per-block batching alone will not move it.
 2. **`SQLite indexing` (33 ms/blk)**: S4-core (hand the parsed tx models to
    `CPP::Index`, stop `IndexRatings` re-SELECTing rows the same block wrote).
 3. **Consensus validation (40 ms/blk)**: S3's statement-shape work was a dead
@@ -924,7 +928,7 @@ misread as "same binary, more blocks"):
 | `-sqlsync=normal` | real change (built-in default was `full`) | now the built-in default; flag kept for parity |
 | WAL checkpointing | SQLite auto-checkpoint (~1000 pages ≈ 4 MB) after each commit, on the commit path | explicit TRUNCATE at the `-sqlwalcap=512` MB cap (built-in default), close checkpoint at shutdown; background pre-flush off (`-sqlwalflush=0` default) |
 | `-sqlcachesize=512` | per-connection page cache 512 MB | unchanged semantics (negative `cache_size` in KiB), default still 100 MB |
-| S1 IBD/web throttle | absent | **inactive in this run**: mainnet, `-prune=0`, `-checkblocks` default 6 ⇒ `nCheckDepth != 0`, and the run has no conf file. So the web indexer stays live and S6a's web-attach split is exercised. |
+| S1 IBD/web throttle (`-webpauseibd`, default on) | absent | **active for the whole window** — verified in the run's own log: `18:03:15Z WebPostProcessor: pausing web indexing during initial block download (-webpauseibd=0 restores always-indexing)`. (An earlier note here claimed it was inactive; that was wrong - it gates on `CChainState::IsInitialBlockDownload()`, which stays true for the entire catch-up, and has nothing to do with `-checkblocks`/`nCheckDepth`, which only exists inside `CVerifyDB::VerifyDB`.) Consequence for reading the row: the December runs do **strictly less work per block** than the Dec-4 `phase2` runs, because `phase2` built the reporting-only `web.*` tables inline for all ~467k blocks while these runs defer that backlog until IBD ends. So a December win is partly "web indexing moved out of the window", which is a real sync-speed win but not a like-for-like write-path comparison. Same for S6a (web attach split): exercised at startup, but with the worker idle the difference is small. |
 | S3b prevblock cache, S6a web-attach split | absent | active |
 
 **Expectation / decision rule.** 4 h at the `phase2` rate (32.4 blk/s) lands near
