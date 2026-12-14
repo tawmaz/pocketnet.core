@@ -2492,7 +2492,12 @@ bool CChainState::ConnectBlock(const CBlock& block, const PocketBlockRef& pocket
 
             int64_t nReward = GetProofOfStakeReward(pindex->nHeight, 0, chainparams.GetConsensus());
 
-            if (!CheckBlockRatingRewards(block, pindex->pprev, nReward, hashProofOfStakeSource))
+            // The previous block is the one ConnectTip connected a moment ago in all
+            // but the first block of a (re)organization, so hand the recalculation
+            // that in-memory copy instead of reading the block file again.
+            const CBlock* prevBlockHint = m_last_connected_block.Get(pindex->pprev, pindex->pprev->GetBlockHash());
+
+            if (!CheckBlockRatingRewards(block, pindex->pprev, nReward, hashProofOfStakeSource, prevBlockHint))
             {
                 // We do not accept blocks that do not meet the consensus conditions,
                 // but we should not mark them invalid for cases when the block is processed after the orphan.
@@ -2589,6 +2594,13 @@ bool CChainState::ConnectBlock(const CBlock& block, const PocketBlockRef& pocket
         GetTimeMicros() - nTimeStart, // in microseconds (µs)
         block.GetHash().data()
     );
+
+    // Keep this block for the next one's rating-reward recalculation (see
+    // LastConnectedBlockCache and CheckBlockRatingRewards above).
+    m_last_connected_block.Put(pindex, pindex->GetBlockHash(), block);
+    if (pindex->nHeight % 20000 == 0)
+        LogPrintf("PrevBlock cache at height %d: %llu hits, %llu misses\n",
+            pindex->nHeight, m_last_connected_block.Hits(), m_last_connected_block.Misses());
 
     return true;
 }
@@ -2861,6 +2873,10 @@ bool CChainState::DisconnectTip(BlockValidationState& state, const CChainParams&
 {
     AssertLockHeld(cs_main);
     AssertLockHeld(m_mempool.cs);
+
+    // The chain is being unwound: whatever block was connected last is no longer
+    // necessarily the parent of the next block we connect.
+    m_last_connected_block.Clear();
 
     CBlockIndex *pindexDelete = m_chain.Tip();
     assert(pindexDelete);
@@ -3475,6 +3491,9 @@ bool CChainState::InvalidateBlock(BlockValidationState& state, const CChainParam
     bool pindex_was_in_chain = false;
     int disconnected = 0;
 
+    // Blocks are about to be disconnected below; drop the connected-block cache.
+    m_last_connected_block.Clear();
+
     // We do not allow ActivateBestChain() to run while InvalidateBlock() is
     // running, as that could cause the tip to change while we disconnect
     // blocks.
@@ -3948,8 +3967,36 @@ bool CheckBlockSignature(const CBlock& block)
     return false;
 }
 
+void LastConnectedBlockCache::Put(const CBlockIndex* pindex, const uint256& expectedHash, const CBlock& block)
+{
+    if (!pindex || block.GetHash() != expectedHash)
+        return;
+
+    m_pindex = pindex;
+    m_hash = expectedHash;
+    m_block = block;
+}
+
+const CBlock* LastConnectedBlockCache::Get(const CBlockIndex* pindex, const uint256& expectedHash)
+{
+    if (m_block && pindex && pindex == m_pindex && m_hash == expectedHash) {
+        ++m_hits;
+        return &*m_block;
+    }
+
+    ++m_misses;
+    return nullptr;
+}
+
+void LastConnectedBlockCache::Clear()
+{
+    m_pindex = nullptr;
+    m_hash.SetNull();
+    m_block.reset();
+}
+
 bool CheckBlockRatingRewards(const CBlock& block, CBlockIndex* pindexPrev, const CAmount& calculated,
-    CDataStream& hashProofOfStakeSource)
+    CDataStream& hashProofOfStakeSource, const CBlock* blockPrevHint)
 {
     auto valid = true;
 
@@ -3963,7 +4010,7 @@ bool CheckBlockRatingRewards(const CBlock& block, CBlockIndex* pindexPrev, const
     CAmount rewardsTotal = 0;
     std::vector<CTxOut> genOuts;
     std::vector<opcodetype> winner_types;
-    if (!GetRatingRewards(calculated, genOuts, rewardsTotal, pindexPrev, hashProofOfStakeSource, winner_types, &block))
+    if (!GetRatingRewards(calculated, genOuts, rewardsTotal, pindexPrev, hashProofOfStakeSource, winner_types, &block, blockPrevHint))
         return false;
 
     // Prepare winners from block

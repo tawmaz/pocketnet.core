@@ -618,17 +618,23 @@ bool TransactionGetCoinAge(CTransactionRef transaction, uint64_t &nCoinAge, Chai
 
 bool GetRatingRewards(CAmount nCredit, std::vector<CTxOut> &results, CAmount &totalAmount,
     const CBlockIndex *pindexPrev, CDataStream &hashProofOfStakeSource, std::vector<opcodetype> &winner_types,
-    const CBlock *block)
+    const CBlock *block, const CBlock *blockPrevHint)
 {
-    // Read previous block data from disk
+    // Read previous block data from disk, unless the caller handed us the block it
+    // connected just before this one — which is what the block index says pindexPrev
+    // is, so the copy is the same block and the read can be skipped entirely.
+    const CBlock* prevBlock = blockPrevHint;
     CBlock blockPrev;
-    ReadBlockFromDisk(blockPrev, pindexPrev, Params().GetConsensus());
+    if (!prevBlock) {
+        ReadBlockFromDisk(blockPrev, pindexPrev, Params().GetConsensus());
+        prevBlock = &blockPrev;
+    }
 
     // Get all winners from block
     // LotteryFactory get actual version of consensus service by current height
     auto lotteryConsensus = ConsensusFactoryInst_Lottery.Instance(pindexPrev->nHeight);
 
-    auto winners = lotteryConsensus->Winners(blockPrev, hashProofOfStakeSource);
+    auto winners = lotteryConsensus->Winners(*prevBlock, hashProofOfStakeSource);
 
     // Generate new outs in transaction for all winners
     auto result = true;

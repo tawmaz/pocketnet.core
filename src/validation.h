@@ -31,6 +31,7 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdint.h>
 #include <string>
@@ -339,7 +340,43 @@ bool TestBlockValidity(BlockValidationState& state, const CChainParams& chainpar
 
 bool CheckBlockSignature(const CBlock& block);
 
-bool CheckBlockRatingRewards(const CBlock& block, CBlockIndex* pindexPrev, const CAmount& calculatedReward, CDataStream& hashProofOfStakeSource);
+/** Single-entry cache of the block that was connected most recently.
+ *
+ *  While connecting a block, the rating-reward recalculation reads the *previous*
+ *  block from disk again (pos.cpp: GetRatingRewards) — the same block
+ *  ActivateBestChain already held in memory one block earlier. During IBD the
+ *  previous block is almost always exactly the block that was connected last, so
+ *  holding on to it costs one block of memory and saves a block-file read plus a
+ *  full deserialize per block.
+ *
+ *  The entry is keyed on the CBlockIndex pointer *and* the block hash the caller
+ *  expects, so a stale entry (reorg, invalidated block) can never be mistaken for
+ *  the block the caller is asking for. It is only reached from the connect path,
+ *  which holds cs_main. */
+class LastConnectedBlockCache
+{
+public:
+    /** Replaces the entry. Ignored when `block` does not hash to `expectedHash`. */
+    void Put(const CBlockIndex* pindex, const uint256& expectedHash, const CBlock& block);
+
+    /** The cached block, or nullptr when this caller's (pindex, expectedHash) pair
+     *  is not what is cached. A miss leaves the entry untouched. */
+    const CBlock* Get(const CBlockIndex* pindex, const uint256& expectedHash);
+
+    void Clear();
+
+    uint64_t Hits() const { return m_hits; }
+    uint64_t Misses() const { return m_misses; }
+
+private:
+    const CBlockIndex* m_pindex = nullptr;
+    uint256 m_hash;
+    std::optional<CBlock> m_block;
+    uint64_t m_hits = 0;
+    uint64_t m_misses = 0;
+};
+
+bool CheckBlockRatingRewards(const CBlock& block, CBlockIndex* pindexPrev, const CAmount& calculatedReward, CDataStream& hashProofOfStakeSource, const CBlock* blockPrevHint = nullptr);
 
 /** Check whether witness commitments are required for a block, and whether to enforce NULLDUMMY (BIP 147) rules.
  *  Note that transaction witness validation rules are always enforced when P2SH is enforced. */
@@ -621,6 +658,11 @@ public:
     //! The current chain of blockheaders we consult and build on.
     //! @see CChain, CBlockIndex.
     CChain m_chain;
+
+    //! The block connected most recently, kept so the next block's rating-reward
+    //! recalculation does not have to re-read the parent block from disk (see
+    //! LastConnectedBlockCache). Only touched under cs_main.
+    LastConnectedBlockCache m_last_connected_block;
 
     /**
      * The blockhash which is the base of the snapshot this chainstate was created from.

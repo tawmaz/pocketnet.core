@@ -280,6 +280,7 @@ POCKETCOIN_TESTS =\
   test/pocketnet_block_tests.cpp \
   test/pocketnet_social_tests.cpp \
   test/pocketnet_web_throttle_tests.cpp \
+  test/pocketnet_prevblock_cache_tests.cpp \
   test/pmt_tests.cpp \
   test/policy_fee_tests.cpp \
   test/raii_event_tests.cpp \
