@@ -20,6 +20,11 @@ namespace PocketServices
     using namespace PocketDb;
     using namespace PocketDbWeb;
 
+    //! Default: pause the reporting-only web indexer while the chain is in
+    //! initial block download so it does not compete with the consensus path
+    //! for CPU, WAL commits and cs_main (the backlog is indexed after sync).
+    static constexpr bool DEFAULT_WEB_PAUSE_IBD = true;
+
     class WebPostProcessor
     {
     public:
@@ -29,6 +34,11 @@ namespace PocketServices
  
         void ProcessTags(int height);
         void ProcessSearchContent(int height);
+
+        //! Sync-perf S1: true when the worker loop must stay idle instead of
+        //! touching pocketdb/cs_main. Pure function so the decision is unit
+        //! testable (pocketnet_web_throttle_tests).
+        static bool ShouldPauseForIBD(bool ibd, bool pauseEnabled);
 
     private:
         SQLiteDatabaseRef sqliteDbInst;

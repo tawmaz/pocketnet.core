@@ -5,10 +5,18 @@
 #include "pocketdb/services/WebPostProcessing.h"
 #include "pocketdb/consensus/Reputation.h"
 #include "init.h"
+#include "util/system.h"
+#include "util/threadnames.h"
+#include "validation.h"
 
 namespace PocketServices
 {
     WebPostProcessor::WebPostProcessor() = default;
+
+    bool WebPostProcessor::ShouldPauseForIBD(bool ibd, bool pauseEnabled)
+    {
+        return ibd && pauseEnabled;
+    }
 
     void WebPostProcessor::Start(boost::thread_group& threadGroup)
     {
@@ -27,6 +35,11 @@ namespace PocketServices
     void WebPostProcessor::Worker()
     {
         LogPrintf("WebPostProcessor: starting thread worker\n");
+
+        // This worker used to inherit the name of whatever thread created it
+        // (seen as "b-loadblk" in profiling, which misled analysis). Give it
+        // its own name so diagnostics can't misattribute it.
+        util::ThreadRename("webpp");
 
         LOCK(_running_mutex);
 
@@ -60,10 +73,33 @@ namespace PocketServices
         webRepoInst = make_shared<WebRepository>(*sqliteDbInst, false);
 
         // Start worker infinity loop
+        const bool pauseEnabled = gArgs.GetBoolArg("-webpauseibd", DEFAULT_WEB_PAUSE_IBD);
+        bool pauseLogged = false;
         while (true)
         {
             if (shutdown)
                 break;
+
+            // Sync-perf S1: the web.* schema is reporting-only — never
+            // consensus-read, never rolled back, failures swallowed
+            // (doc/consensus.md §3). While the node is in IBD this worker
+            // cannot meaningfully catch up anyway, yet every height costs a
+            // SQLite commit (WAL fdatasync into main.sqlite3) and two
+            // cs_main acquisitions (ChainActive()/pindexBestHeader in
+            // ProcessNextHeight) — stealing resources from the consensus
+            // path that is trying to sync. Stay idle and index the whole
+            // backlog once the chain is at tip.
+            if (ShouldPauseForIBD(::ChainstateActive().IsInitialBlockDownload(), pauseEnabled)) {
+                if (!pauseLogged) {
+                    LogPrintf("WebPostProcessor: pausing web indexing during initial block "
+                              "download (-webpauseibd=0 restores always-indexing)\n");
+                    pauseLogged = true;
+                }
+
+                UninterruptibleSleep(std::chrono::milliseconds{10000});
+                continue;
+            }
+            pauseLogged = false;
 
             if (!ProcessNextHeight())
                 UninterruptibleSleep(std::chrono::milliseconds{10000});
