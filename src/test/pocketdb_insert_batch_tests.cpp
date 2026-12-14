@@ -230,9 +230,43 @@ namespace pocketdb_insert_batch_tests
         return counts;
     }
 
-    // ------------------------------------------------------------ JSON helper
+    // Grow Registry (and its unique index) to a realistic size before timing,
+    // so index-probe depth resembles a synced node instead of a fresh database.
+    // Strings look like the workload's (64 hex chars) but are unique and
+    // deterministic; one explicit transaction keeps the bulk insert fast.
+    // This only ever runs in the bench suite.
+    static void PrePopulateRegistry(SQLiteDatabase& db, size_t rows)
+    {
+        if (rows == 0)
+            return;
 
-    // JSON array of the given strings (each element is a JSON string, so an
+        if (sqlite3_exec(db.m_db, "begin;", nullptr, nullptr, nullptr) != SQLITE_OK)
+            throw runtime_error("prepop: begin failed: " + string(sqlite3_errmsg(db.m_db)));
+
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db.m_db, "insert or ignore into Registry (String) values (?);", -1, &stmt, nullptr) != SQLITE_OK)
+            throw runtime_error("prepop: prepare failed: " + string(sqlite3_errmsg(db.m_db)));
+
+        string value(64, '0');
+        for (size_t i = 0; i < rows; i++) {
+            // deterministic, distinct, hex-shaped key
+            for (size_t nib = 0; nib < 16; nib++)
+                value[nib] = "0123456789abcdef"[(i >> (nib * 4)) & 0xF];
+            sqlite3_bind_text(stmt, 1, value.c_str(), (int)value.size(), SQLITE_STATIC);
+            if (sqlite3_step(stmt) != SQLITE_DONE) {
+                sqlite3_finalize(stmt);
+                throw runtime_error("prepop: step failed: " + string(sqlite3_errmsg(db.m_db)));
+            }
+            sqlite3_reset(stmt);
+        }
+
+        sqlite3_finalize(stmt);
+
+        if (sqlite3_exec(db.m_db, "commit;", nullptr, nullptr, nullptr) != SQLITE_OK)
+            throw runtime_error("prepop: commit failed: " + string(sqlite3_errmsg(db.m_db)));
+    }
+
+    // ------------------------------------------------------------ JSON helper    // JSON array of the given strings (each element is a JSON string, so an
     // element that is itself JSON text stays a string - json_each(...) on the
     // array yields it as TEXT, which is what the nested json_each calls want).
     static string JsonArrayOf(const vector<string>& items)
@@ -1178,6 +1212,9 @@ namespace pocketdb_insert_batch_tests
     //   POCKETDB_INSERT_SAMPLES   sample file (required to run)
     //   POCKETDB_INSERT_ROUNDS    rounds per variant (default 1)
     //   POCKETDB_INSERT_VARIANTS  comma list: prod,batch,rowid (default all)
+    //   POCKETDB_INSERT_PREPOP    Registry rows to pre-insert per fresh DB
+    //                             (index depth like a synced node; pairs with
+    //                             rounds=1)
 
     struct InsertBenchFixture : public TestingSetup
     {
@@ -1204,6 +1241,8 @@ namespace pocketdb_insert_batch_tests
         const int rounds = max(1, roundsEnv ? atoi(roundsEnv) : 1);
         const char* variantsEnv = getenv("POCKETDB_INSERT_VARIANTS");
         const string variants = (variantsEnv && *variantsEnv) ? variantsEnv : "prod,batch,rowid";
+        const char* prepopEnv = getenv("POCKETDB_INSERT_PREPOP");
+        const size_t prepop = prepopEnv ? (size_t)atoll(prepopEnv) : 0;
 
         size_t txCount = 0;
         size_t inputCount = 0;
@@ -1291,6 +1330,8 @@ namespace pocketdb_insert_batch_tests
                 const fs::path base = GetDataDir() / ("insert_bench_" + variant);
                 fs::remove_all(base);
                 ScratchDb scratch(base, "bench");
+                if (prepop > 0)
+                    PrePopulateRegistry(*scratch.db, prepop);
 
                 unique_ptr<TransactionRepository> prodRepo;
                 unique_ptr<BatchWriter> batchWriter;
