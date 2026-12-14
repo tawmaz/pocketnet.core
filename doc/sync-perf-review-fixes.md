@@ -718,8 +718,12 @@ against HEAD across the indexing path:
 | `src/validation.cpp` | **1 line** | only enriches the "Error indexing social data" log (block hash/height/txs) |
 
 This branch's actual changes — WAL checkpointing (`-sqlwalcap`), the per-connection
-page cache, WebPostProcessor decoupling, the opt-in WAL flush thread, block-download
-timeouts — none of them touch the indexing design. The code that stalls is upstream's.
+page cache, WebPostProcessor decoupling, the opt-in WAL pre-flush thread
+(`-sqlwalflush`, `-sqlwalflushcap`, `-sqlflushcachesize`: it copies committed WAL
+frames into the database files with PASSIVE checkpoints so the inline
+`-sqlwalcap` TRUNCATE has less to copy; it never takes over that TRUNCATE),
+block-download timeouts — none of them touch the indexing design. The code that
+stalls is upstream's.
 
 ### Version note
 
