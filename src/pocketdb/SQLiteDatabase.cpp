@@ -139,15 +139,23 @@ namespace PocketDb
         sqliteDbWebInst.CreateStructure();
         sqliteDbWebInst.Close();
 
-        // Attach `web` db to `main` db
-        SQLiteDbInst.AttachDatabase("web");
-
-        // Detect old version of database and migrate search index
+        // Detect old version of database and migrate search index.
+        //
+        // Sync-perf S6a: the `web` schema used to be attached permanently to
+        // the main write connection. Nothing on the ConnectBlock /
+        // ChainPostProcessing path reads or writes web.* (the webpp worker and
+        // the RPC reader connections have their own connections/attaches), so
+        // the permanent attach only widened the set of files a consensus
+        // transaction could lock and pinned a second WAL for the checkpoint
+        // accounting. The one main-connection consumer - this legacy
+        // migration - now attaches only for its own duration.
         int searchMigrationVersion = 3;
         if (dbVersion < searchMigrationVersion) {
             LOCK(cs_main);
             LogPrintf("Migrating search index\n");
-            PocketServices::MigrationRepoInst.Migrate_SearchIndex();
+            SQLiteDbInst.WithAttached("web", []() {
+                PocketServices::MigrationRepoInst.Migrate_SearchIndex();
+            });
             dbVersion = searchMigrationVersion;
             PocketDb::SystemRepoInst.SetDbVersion(dbVersion);
         }
@@ -614,14 +622,66 @@ namespace PocketDb
             throw std::runtime_error("Failed attach database " + dbName);
     }
 
+    bool SQLiteDatabase::IsSchemaAttached(const string& dbName) const
+    {
+        assert(m_db);
+
+        // pragma_database_list is a table-valued function, so this needs no
+        // transaction and, because the statement is finalized here, it leaves no
+        // read snapshot behind.
+        sqlite3_stmt* stmt = nullptr;
+        const string sql = "select count(*) from pragma_database_list where name = '"
+            + EscapeSqlLiteral(dbName) + "'";
+
+        if (sqlite3_prepare_v2(m_db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK)
+            throw std::runtime_error("Failed to inspect attached schemas: " + dbName);
+
+        bool attached = false;
+        if (sqlite3_step(stmt) == SQLITE_ROW)
+            attached = sqlite3_column_int(stmt, 0) > 0;
+
+        sqlite3_finalize(stmt);
+        return attached;
+    }
+
     void SQLiteDatabase::DetachDatabase(const string& dbName)
     {
         assert(m_db);
 
-        fs::path dbPath(m_db_path);
+        // Sync-perf S6a: the main write connection no longer carries a permanent
+        // `web` attach, so the shutdown path that used to detach unconditionally
+        // (init.cpp) now runs against a connection that never had the schema - and
+        // SQLite answers `detach web` with an error in that case, which used to
+        // escape as an exception from a destructor. Detaching a schema that is not
+        // attached is therefore a no-op. A detach that fails while the schema *is*
+        // attached still throws, so real failures (SQLITE_BUSY from an open read
+        // transaction) stay visible.
+        if (!IsSchemaAttached(dbName))
+            return;
+
         string cmnd = "detach " + dbName + ";";
         if (sqlite3_exec(m_db, cmnd.c_str(), nullptr, nullptr, nullptr) != 0)
             throw std::runtime_error("Failed detach database " + dbName);
+    }
+
+    void SQLiteDatabase::WithAttached(const string& dbName, const std::function<void()>& fn)
+    {
+        AttachDatabase(dbName);
+
+        try {
+            fn();
+        } catch (...) {
+            // Best-effort detach before propagating: leaving the schema
+            // attached on a connection that assumes it isn't would resurrect
+            // exactly the cross-file lock exposure S6a removes.
+            try {
+                DetachDatabase(dbName);
+            } catch (...) {
+            }
+            throw;
+        }
+
+        DetachDatabase(dbName);
     }
 
     void SQLiteDatabase::RebuildIndexes()

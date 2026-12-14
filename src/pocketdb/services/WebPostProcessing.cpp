@@ -32,17 +32,8 @@ namespace PocketServices
         LOCK(_running_mutex);
     }
 
-    void WebPostProcessor::Worker()
+    void WebPostProcessor::InitDb()
     {
-        LogPrintf("WebPostProcessor: starting thread worker\n");
-
-        // This worker used to inherit the name of whatever thread created it
-        // (seen as "b-loadblk" in profiling, which misled analysis). Give it
-        // its own name so diagnostics can't misattribute it.
-        util::ThreadRename("webpp");
-
-        LOCK(_running_mutex);
-
         // Run database
         auto dbBasePath = (GetDataDir() / "pocketdb").string();
 
@@ -56,12 +47,6 @@ namespace PocketServices
         // write to main fails with SQLITE_READONLY instead of taking that lock, so
         // main keeps exactly one writer - the block indexing path.
         //
-        // Note that this worker already had a connection of its own before the
-        // open modes existed, so the connection is not what changed here: what
-        // changed is that a whole height is now one outer transaction instead of
-        // one transaction per section, which is what shortens the time the web
-        // database spends locked per height.
-        //
         // The cost of mode=ro: a read-only WAL reader cannot create the -shm file,
         // so it needs a read-write connection to main to be open. init.cpp keeps
         // SQLiteDbInst open for the life of the node, which is what makes this
@@ -71,6 +56,35 @@ namespace PocketServices
         sqliteDbInst->AttachDatabase("web");
 
         webRepoInst = make_shared<WebRepository>(*sqliteDbInst, false);
+    }
+
+    void WebPostProcessor::ShutdownDb()
+    {
+        // Shutdown DB
+        sqliteDbInst->m_connection_mutex.lock();
+
+        webRepoInst->Destroy();
+        webRepoInst = nullptr;
+
+        sqliteDbInst->DetachDatabase("web");
+        sqliteDbInst->Close();
+
+        sqliteDbInst->m_connection_mutex.unlock();
+        sqliteDbInst = nullptr;
+    }
+
+    void WebPostProcessor::Worker()
+    {
+        LogPrintf("WebPostProcessor: starting thread worker\n");
+
+        // This worker used to inherit the name of whatever thread created it
+        // (seen as "b-loadblk" in profiling, which misled analysis). Give it
+        // its own name so diagnostics can't misattribute it.
+        util::ThreadRename("webpp");
+
+        LOCK(_running_mutex);
+
+        InitDb();
 
         // Start worker infinity loop
         const bool pauseEnabled = gArgs.GetBoolArg("-webpauseibd", DEFAULT_WEB_PAUSE_IBD);
@@ -105,17 +119,7 @@ namespace PocketServices
                 UninterruptibleSleep(std::chrono::milliseconds{10000});
         }
 
-        // Shutdown DB
-        sqliteDbInst->m_connection_mutex.lock();
-
-        webRepoInst->Destroy();
-        webRepoInst = nullptr;
-
-        sqliteDbInst->DetachDatabase("web");
-        sqliteDbInst->Close();
-
-        sqliteDbInst->m_connection_mutex.unlock();
-        sqliteDbInst = nullptr;
+        ShutdownDb();
 
         LogPrintf("WebPostProcessor: thread worker exit\n");
     }
@@ -125,7 +129,7 @@ namespace PocketServices
         try
         {
             int64_t nTime1 = GetTimeMicros();
-            
+
             int currHeight = webRepoInst->GetCurrentHeight();
             gStatEngineInstance.HeightWeb = currHeight;
 
@@ -136,13 +140,63 @@ namespace PocketServices
             // Proccess next block height
             currHeight += 1;
 
-            // Launch all needed processes inside a single outer transaction so a
-            // height costs exactly one commit (one fsync) instead of several.
-            // Nested repository calls join the outer transaction (BaseRepository).
-            PocketDb::OuterTransaction outer(*sqliteDbInst);
+            // Sync-perf S6a: the height is processed in two phases.
+            //
+            // The old shape was one outer transaction spanning the whole
+            // height - main SELECTs interleaved with web writes. In WAL mode
+            // that pins a main.sqlite3 read snapshot from the first SELECT
+            // until the final COMMIT (~1.5 s per height while catching up),
+            // which is what made TRUNCATE checkpoints back off "busy"
+            // (14 collisions in the S2 leg).
+            //
+            // Phase 1 reads main and materializes everything into memory,
+            // then commits a read-only transaction (free - no WAL write).
+            // Between the phases main has no reader on this connection at
+            // all, so a checkpoint can complete. Phase 2 writes web.* from
+            // the buffered rows; only its barteron/statements re-read main,
+            // and that hold is much shorter.
+            //
+            // The split drops single-snapshot isolation across the height,
+            // so the height's block identity is pinned here and re-checked
+            // before phase 2 starts and again before the phase-2 commit:
+            // any reorg completing in between aborts the height (nothing
+            // is written, the cursor stays behind, the height is re-run).
+            const uint256 activeHash = ChainActive()[currHeight]->GetBlockHash();
 
-            ProcessTags(currHeight);
-            ProcessSearchContent(currHeight);
+            vector<WebTag> contentTags;
+            vector<WebContent> contentList;
+
+            {
+                PocketDb::OuterTransaction readTx(*sqliteDbInst);
+
+                contentTags = SelectTags(currHeight);
+                contentList = SelectSearchContent(currHeight);
+
+                readTx.Commit();
+            }
+
+            if (ChainActive()[currHeight]->GetBlockHash() != activeHash) {
+                LogPrintf("WebPostProcessor: chain changed at height %d during read phase, retrying\n", currHeight);
+                return false;
+            }
+
+            // Nested repository calls join this outer transaction, so a height
+            // still costs exactly one web commit (one fsync).
+            PocketDb::OuterTransaction writeTx(*sqliteDbInst);
+
+            if (!contentTags.empty()) {
+                int64_t nTimeW1 = GetTimeMicros();
+                webRepoInst->UpsertContentTags(contentTags);
+                int64_t nTimeW2 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
+            }
+
+            if (!contentList.empty()) {
+                int64_t nTimeW1 = GetTimeMicros();
+                webRepoInst->UpsertContent(contentList);
+                int64_t nTimeW2 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
+            }
 
             webRepoInst->UpsertBarteronAccounts(currHeight);
             webRepoInst->UpsertBarteronOffers(currHeight);
@@ -163,7 +217,15 @@ namespace PocketServices
 
             webRepoInst->SetCurrentHeight(currHeight);
 
-            outer.Commit();
+            // Reorg completing while the writes were running: discard the
+            // height (the destructor rolls the transaction back; the cursor
+            // advance is inside it, so nothing partial survives).
+            if (ChainActive()[currHeight]->GetBlockHash() != activeHash) {
+                LogPrintf("WebPostProcessor: chain changed at height %d during write phase, retrying\n", currHeight);
+                return false;
+            }
+
+            writeTx.Commit();
 
             int64_t nTime4 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms\n", 0.001 * (double)(nTime4 - nTime1));
@@ -178,7 +240,7 @@ namespace PocketServices
     }
 
 
-    void WebPostProcessor::ProcessTags(int height)
+    vector<WebTag> WebPostProcessor::SelectTags(int height)
     {
         try
         {
@@ -187,9 +249,9 @@ namespace PocketServices
             auto contentTags = webRepoInst->GetContentTags(height);
             auto appTags = webRepoInst->GetAppTags(height);
             contentTags.insert(contentTags.end(), appTags.begin(), appTags.end());
-            
+
             if (contentTags.empty())
-                return;
+                return {};
 
             int64_t nTime2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Select): %.2fms\n", 0.001 * (double)(nTime2 - nTime1));
@@ -204,19 +266,16 @@ namespace PocketServices
             int64_t nTime3 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Prepare): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
 
-            // Insert content tags
-            webRepoInst->UpsertContentTags(contentTags);
-
-            int64_t nTime4 = GetTimeMicros();
-            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Upsert): %.2fms\n", 0.001 * (double)(nTime4 - nTime3));
+            return contentTags;
         }
         catch (const std::exception& e)
         {
             LogPrintf("Warning: WebPostProcessor::ProcessTags - %s\n", e.what());
+            return {};
         }
     }
 
-    void WebPostProcessor::ProcessSearchContent(int height)
+    vector<WebContent> WebPostProcessor::SelectSearchContent(int height)
     {
         try
         {
@@ -224,7 +283,7 @@ namespace PocketServices
 
             vector<WebContent> contentList = webRepoInst->GetContent(height);
             if (contentList.empty())
-                return;
+                return {};
 
             int64_t nTime2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Select): %.2fms\n", 0.001 * (double)(nTime2 - nTime1));
@@ -251,21 +310,18 @@ namespace PocketServices
                     default:
                         break;
                 }
-                
+
             }
 
             int64_t nTime3 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Prepare): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
 
-            // Insert content
-            webRepoInst->UpsertContent(contentList);
-
-            int64_t nTime4 = GetTimeMicros();
-            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Upsert): %.2fms\n", 0.001 * (double)(nTime4 - nTime3));
+            return contentList;
         }
         catch (const std::exception& e)
         {
             LogPrintf("Warning: WebPostProcessor::ProcessSearchContent - %s\n", e.what());
+            return {};
         }
     }
 

@@ -12,6 +12,7 @@
 
 #include <sqlite3.h>
 #include <atomic>
+#include <functional>
 #include <iostream>
 #include <thread>
 
@@ -134,6 +135,20 @@ namespace PocketDb
 
         void DetachDatabase(const string& dbName);
         void AttachDatabase(const string& dbName);
+
+        // True when dbName is one of the schemas visible on this connection
+        // ("main" plus whatever is attached). Public so the S6a topology tests
+        // can assert the topology through the class API, and so that
+        // DetachDatabase's "not attached -> no-op" case is observable.
+        bool IsSchemaAttached(const string& dbName) const;
+
+        // Runs fn() with dbName attached, then always detaches (also when fn()
+        // throws). For the rare code paths that need an attached database on a
+        // connection that otherwise must stay scoped to its own file - e.g.
+        // the legacy search-index migration on the main write connection
+        // (sync-perf S6a: the write connection carries no permanent `web`
+        // attach so its transactions can never lock the web file).
+        void WithAttached(const string& dbName, const std::function<void()>& fn);
 
         void RebuildIndexes();
 

@@ -31,10 +31,14 @@ namespace PocketServices
         WebPostProcessor();
         void Start(boost::thread_group& threadGroup);
         void Stop();
- 
-        void ProcessTags(int height);
-        void ProcessSearchContent(int height);
 
+        // Sync-perf S6a: DB connection setup and one indexing step exposed for
+        // tests (pocketnet_webpp_pipeline_tests) - the worker loop only calls
+        // InitDb, then ProcessNextHeight repeatedly.
+        void InitDb();
+        void ShutdownDb();
+        bool ProcessNextHeight();
+ 
         //! Sync-perf S1: true when the worker loop must stay idle instead of
         //! touching pocketdb/cs_main. Pure function so the decision is unit
         //! testable (pocketnet_web_throttle_tests).
@@ -48,7 +52,12 @@ namespace PocketServices
         Mutex _running_mutex;
 
         void Worker();
-        bool ProcessNextHeight();
+
+        // Read phase of ProcessNextHeight: SELECT from main + decode/prepare,
+        // materialized into memory (bench-logged like the old ProcessTags /
+        // ProcessSearchContent kept their names' metrics).
+        std::vector<WebTag> SelectTags(int height);
+        std::vector<WebContent> SelectSearchContent(int height);
 
     };
 

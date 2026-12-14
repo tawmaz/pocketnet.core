@@ -274,6 +274,8 @@ POCKETCOIN_TESTS =\
   test/pocketdb_lock_tests.cpp \
   test/pocketdb_wal_checkpoint_tests.cpp \
   test/pocketdb_open_mode_tests.cpp \
+  test/pocketdb_attach_topology_tests.cpp \
+  test/pocketnet_webpp_pipeline_tests.cpp \
   test/pocketdb_uri_tests.cpp \
   test/pocketdb_busy_tests.cpp \
   test/pocketdb_sqlite_pragmas_tests.cpp \
