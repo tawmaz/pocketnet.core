@@ -1,0 +1,69 @@
+# Auto-retry tier for macOS arm64 runner-capacity exhaustion.
+#
+# Since ~Nov 2026 GitHub's macOS arm64 hosted runners are capacity-constrained:
+# jobs queue for ~15 minutes and are then cancelled with zero steps executed,
+# annotated "Due to capacity constraints, jobs targeting macOS arm64 runners
+# may experience longer queue times." / "The job was not acquired by Runner of
+# type hosted even after multiple attempts". Affects all arm64 labels
+# (macos-15, macos-26, macos-latest, xcode-27) platform-wide — not this
+# repo's workflow. Verified empirically on this repo 2026-12-14 (three
+# consecutive cancellations; rerun-failed-jobs retries the cancelled job and
+# leaves green jobs alone).
+#
+# Lives on the default branch (0.20) because GitHub fires `schedule` only from
+# there. Every 2 hours: if the latest CI run's macos job was cancelled (and the
+# run is <12 h old), re-run just that job. Real build failures are NOT retried
+# — those need a human.
+
+name: macOS retry
+
+on:
+  schedule:
+    - cron: "15 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: macos-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: retry cancelled macOS jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retry cancelled macOS jobs on the latest CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run_info=$(gh run list --workflow ci.yml --branch syncing_performance_optimization --limit 1 --json databaseId,createdAt,status --jq '.[0].databaseId + " " + .[0].createdAt + " " + .[0].status')
+          id=$(echo "$run_info" | cut -d' ' -f1)
+          created=$(echo "$run_info" | cut -d' ' -f2)
+          status=$(echo "$run_info" | cut -d' ' -f3)
+          echo "latest ci run: $id (status=$status, created=$created)"
+          now=$(date +%s)
+          created_s=$(date -d "$created" +%s)
+          age_h=$(( (now - created_s) / 3600 ))
+          if [ "$age_h" -ge 12 ]; then
+            echo "run is ${age_h}h old — skipping (stale)"
+            exit 0
+          fi
+          if [ "$status" != "completed" ]; then
+            echo "run not completed ($status) — nothing to retry"
+            exit 0
+          fi
+          concl=$(gh run view "$id" --json jobs --jq '.jobs[] | select(.name | contains("macos")) | .conclusion // "null"')
+          echo "macos job conclusion: $concl"
+          if [ "$concl" = "cancelled" ]; then
+            echo "macos job cancelled (capacity) — triggering rerun-failed-jobs"
+            gh api -X POST "repos/$GH_REPO/actions/runs/$id/rerun-failed-jobs"
+            echo "re-run triggered for run $id"
+          else
+            echo "nothing to retry"
+          fi
