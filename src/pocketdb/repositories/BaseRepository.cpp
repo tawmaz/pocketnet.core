@@ -7,6 +7,11 @@
 
 namespace PocketDb
 {
+    // Single definition of the per-thread outer-transaction depth map (declared
+    // extern thread_local in BaseRepository.h) so exactly one TLS initializer
+    // exists for every link target.
+    thread_local std::unordered_map<const SQLiteDatabase*, int> g_outer_tx_depth;
+
     string BaseRepository::EscapeValue(string value)
     {
         boost::replace_all(value, "%", "\\%");

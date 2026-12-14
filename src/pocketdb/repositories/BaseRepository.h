@@ -39,7 +39,12 @@ namespace PocketDb
     // own begin/commit and its own m_connection_mutex, on a connection nobody had
     // locked. Only the sync-path threads ever open an outer transaction, and
     // read-only callers always take the normal path.
-    inline thread_local std::unordered_map<const SQLiteDatabase*, int> g_outer_tx_depth;
+    // Defined in BaseRepository.cpp — must be extern + single definition rather
+    // than inline thread_local: mingw-w64 GCC emits a per-TU "TLS init function"
+    // for dynamic-initialized inline thread_local variables, and they collide
+    // with multiple definitions at link time when this header lands in several
+    // static archives (pocketcoind.exe). Per-thread semantics are identical.
+    extern thread_local std::unordered_map<const SQLiteDatabase*, int> g_outer_tx_depth;
 
     // Whether this thread is inside an outer transaction on this connection.
     inline bool InOuterTransaction(const SQLiteDatabase& db)
