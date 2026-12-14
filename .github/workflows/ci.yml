@@ -149,11 +149,13 @@ jobs:
           if-no-files-found: ignore
   macos-arm64:
     name: macos-arm64 (build + unit tests)
-    # macos-15 attempts were cancelled 4x (06:49-09:15 UTC) with zero steps —
-    # platform-wide macOS arm64 runner-capacity exhaustion since ~Nov 2026
-    # (affects all arm64 labels). Trying macos-26 (different pool allocation);
-    # revert to macos-15 if this stays starved. The macos-retry.yml workflow
-    # (default branch) auto-retries cancelled macos jobs every 2 h regardless.
+    # GitHub's macOS arm64 hosted runners are capacity-starved platform-wide
+    # (since ~Nov 2026): jobs queue ~15 min then cancel with zero steps, on
+    # every arm64 label (tried macos-15 x4 and macos-26 x1 on 2026-12-14;
+    # Intel labels reported affected too; xlarge unpublished). Staying on
+    # macos-26 (current-gen) and letting the macos-retry.yml auto-retry tier
+    # (default branch, every 2 h) keep trying. Permanent fix if mac CI becomes
+    # important: a self-hosted or third-party Apple Silicon runner.
     runs-on: macos-26
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     timeout-minutes: 150
