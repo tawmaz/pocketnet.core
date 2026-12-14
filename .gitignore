@@ -174,3 +174,10 @@ background.tiff*
 *.user
 conf
 **/.cache
+
+# Sync-experiment harness artifacts. The frozen scenario binaries live here on
+# purpose (profile/4h-results.md and the leg reports name them), but they are
+# 900 MB of untracked executables and build logs - never for the repo.
+/bin/pocketcoind-*
+/bin/pocketcoin-cli-*
+/bin/*.log
