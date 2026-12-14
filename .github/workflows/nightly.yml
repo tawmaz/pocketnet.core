@@ -9,6 +9,20 @@
 #   1. test/functional/test_runner.py            (upstream BASE_SCRIPTS)
 #   2. test/functional/pocketnet/test_runner.py  (PocketNet suite, own runner)
 #
+# v2 (2026-12-14): the first nightly ran 5 h and was killed by the job
+# timeout: the base suite reached 193/199 (151 failures - nodes dying
+# mid-test: RPC broken pipe + p2p "connection lost"), then 6 tests hung with
+# zero output for 4.4 h. Changes:
+#   - per-suite `timeout` caps (75 min base / 90 min pocketnet) so a hung
+#     test can't eat the whole night
+#   - --jobs 2 (first run used 4; the node-death pattern smells like memory
+#     contention on the 16 GB runner - halve concurrent nodes to test that)
+#   - background memory sampler + cgroup oom_kill counter dumps
+#   - log upload on always() (failure() was skipped when the job was killed
+#     by timeout), including the failed/running tests' datadirs - the
+#     framework keeps those and they contain each node's debug.log
+#   - job timeout 300 -> 420 min
+#
 # Per-push build+unit-test CI lives in .github/workflows/ci.yml on the
 # syncing_performance_optimization branch.
 
@@ -30,7 +44,7 @@ jobs:
   functional:
     name: debian build + functional tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 420
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,26 +66,41 @@ jobs:
               --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
               --enable-experimental
             make -j"$(nproc)"
+            # memory/OOM sampler for the duration of the test phase
+            ( while true; do
+                echo "$(date -u +%T) mem_used="$(free -m | awk "/Mem:/{print \$3}")"MB oom_kill="$(awk "/oom_kill/{print \$2}" /sys/fs/cgroup/memory.events 2>/dev/null)" nodes="$(pgrep -c pocketcoind 2>/dev/null || echo 0)"
+                sleep 30
+              done > /source/memlog.txt 2>&1 ) &
+            SAMPLER=$!
             rc=0
             echo "::group::Upstream base functional suite (BASE_SCRIPTS)"
-            python3 test/functional/test_runner.py --jobs 4 --quiet || rc=1
+            timeout 4500 python3 test/functional/test_runner.py --jobs 2 --quiet || rc=1
             echo "::endgroup::"
             echo "::group::PocketNet functional suite"
-            (cd test/functional/pocketnet && ./test_runner.py) || rc=1
+            (cd test/functional/pocketnet && timeout 5400 ./test_runner.py) || rc=1
             echo "::endgroup::"
+            kill $SAMPLER 2>/dev/null || true
+            free -m > /source/memlog-final.txt 2>/dev/null || true
+            cat /sys/fs/cgroup/memory.events > /source/cgroup-memory-events.txt 2>/dev/null || true
+            cat /sys/fs/cgroup/memory.max > /source/cgroup-memory-max.txt 2>/dev/null || true
             if [ "$rc" -ne 0 ]; then
               tar czf /source/functional-logs.tar.gz /tmp/test_runner_* 2>/dev/null || true
             fi
             exit "$rc"
           '
 
-      - name: Upload functional test logs on failure
-        if: failure()
+      - name: Upload functional test logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nightly-functional-logs
           path: |
             functional-logs.tar.gz
+            memlog.txt
+            memlog-final.txt
+            cgroup-memory-events.txt
+            cgroup-memory-max.txt
             config.log
             src/config.log
           if-no-files-found: ignore
+          retention-days: 14
