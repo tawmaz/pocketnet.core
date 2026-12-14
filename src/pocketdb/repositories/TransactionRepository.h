@@ -63,6 +63,19 @@ namespace PocketDb
         bool Exists(vector<string>& txHashes);
         bool ExistsLast(const string& hash);
 
+        // The SQL-free half of InsertTransactions, exposed for the insert-shape
+        // equivalence tests (test/pocketdb_insert_batch_tests.cpp): a candidate
+        // writer must start from exactly the rows the production writer writes.
+        //   ModelToCollectDataRow  - model -> CollectData (nullopt when the tx is
+        //                            not to be indexed)
+        //   CollectRegistryStrings - the Registry strings and list strings a block
+        //                            needs, in the order the production writer
+        //                            feeds them to the Registry (that order decides
+        //                            Registry.RowId assignment, so a rewritten
+        //                            writer has to keep it).
+        static optional<CollectData> ModelToCollectDataRow(const PTransactionRef& ptx);
+        static pair<set<string>, set<string>> CollectRegistryStrings(const vector<CollectData>& collectDataVec);
+
         int MempoolCount();
         bool MempoolExists(const string& hash);
         void MempoolInsert(const string& hash);

@@ -277,6 +277,17 @@ namespace PocketDb
         return pair { stringsToBeInserted, listsToBeInserted };
     }
 
+    // Public entry points onto the two pure helpers above (see the header comment).
+    optional<CollectData> TransactionRepository::ModelToCollectDataRow(const PTransactionRef& ptx)
+    {
+        return CollectDataToModelConverter::ModelToCollectData(ptx);
+    }
+
+    pair<set<string>, set<string>> TransactionRepository::CollectRegistryStrings(const vector<CollectData>& collectDataVec)
+    {
+        return _findStringsAndListsToBeInserted(collectDataVec);
+    }
+
     void TransactionRepository::InsertTransactions(PocketBlock& pocketBlock)
     {
         vector<CollectData> collectDataVec;
