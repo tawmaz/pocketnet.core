@@ -298,4 +298,79 @@ namespace pocketdb_wal_checkpoint_tests
     }
 
     BOOST_AUTO_TEST_SUITE_END()
+
+    // Sole-source checkpoint ownership (S2): while the background flusher
+    // is alive it is the ONLY cap-checkpoint actor and the commit path
+    // skips its inline -sqlwalcap checkpoint; once the flusher exits, the
+    // inline fallback resumes. The fixture gives the inline path a 1 mb cap
+    // (it would fire on nearly every commit) and the flusher a 64 mb cap
+    // (which these tests never reach), so any truncation of the WAL is
+    // attributable to exactly one actor.
+    struct WalSoleSourceFixture : public TestingSetup
+    {
+        WalSoleSourceFixture() : TestingSetup(CBaseChainParams::REGTEST,
+            {"-sqlwalcap=1", "-sqlwalflush=1", "-sqlwalflushcap=64"}) {}
+    };
+
+    BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_sole_source, WalSoleSourceFixture)
+
+    BOOST_AUTO_TEST_CASE(ownership_handoff_between_flusher_and_commit_path)
+    {
+        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner());
+
+        PocketServices::WalController controller;
+        boost::thread_group threads;
+        controller.Start(threads);
+
+        // Ownership flips only once the flusher's connection is open.
+        bool owner = false;
+        for (int i = 0; i < 100 && !owner; i++) {
+            owner = PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner();
+            if (!owner)
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        BOOST_REQUIRE_MESSAGE(owner, "the flusher never took checkpoint ownership");
+
+        // Grow the WAL to twice the inline cap. While the flusher owns
+        // checkpoints (and sits below its own 64 mb cap) nothing may
+        // truncate the WAL.
+        int version = 0;
+        while (WalFileSize() < 2 * 1024 * 1024 && version < 8000)
+            CommitOneWrite(++version);
+        BOOST_REQUIRE_MESSAGE(WalFileSize() >= 2 * 1024 * 1024,
+            "the WAL never grew past the inline cap (" << WalFileSize() << " bytes)");
+
+        // Give the flusher a few of its own cycles: it must NOT checkpoint
+        // either (64 mb cap not reached) - sole-source means source #1 idle
+        // too, not just the commit path.
+        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+        BOOST_CHECK_GE(WalFileSize(), 1024 * 1024);
+
+        // Stop the flusher: ownership returns to the commit path. (Stop()
+        // closes the flusher connection, whose Close() checkpoint truncates
+        // the WAL once - so "wal == 0" right after Stop() is not evidence.)
+        controller.Stop();
+        threads.join_all();
+        BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundCheckpointOwner());
+
+        // The commit path must checkpoint again: grow the WAL past the
+        // inline cap and watch for a post-commit truncation. Plain commits
+        // never take the WAL file back to zero, so a 0 observation after
+        // the WAL has re-grown proves the inline cap checkpoint resumed.
+        bool resumed = false;
+        bool regrew = false;
+        for (int i = 0; i < 4000 && !resumed; i++) {
+            CommitOneWrite(++version);
+            const size_t wal = WalFileSize();
+            if (wal > 1024)
+                regrew = true;
+            if (regrew && wal == 0)
+                resumed = true;
+        }
+        BOOST_CHECK_MESSAGE(resumed,
+            "the inline checkpoint did not resume after the flusher exited");
+        BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+    }
+
+    BOOST_AUTO_TEST_SUITE_END()
 }

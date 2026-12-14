@@ -685,6 +685,20 @@ namespace PocketDb
         return total;
     }
 
+    // Shared flag: true while the background flusher (WalController) is
+    // alive, see SQLiteDatabase.h.
+    std::atomic<bool> SQLiteDatabase::m_bg_checkpoint_owner{false};
+
+    void SQLiteDatabase::SetBackgroundCheckpointOwner(bool active)
+    {
+        m_bg_checkpoint_owner.store(active, std::memory_order_relaxed);
+    }
+
+    bool SQLiteDatabase::IsBackgroundCheckpointOwner()
+    {
+        return m_bg_checkpoint_owner.load(std::memory_order_relaxed);
+    }
+
     void SQLiteDatabase::runCheckpoint(const char* reason)
     {
         if (!m_db)
@@ -747,6 +761,11 @@ namespace PocketDb
             return;
         if (m_wal_cap_bytes == 0)
             return;   // deferred checkpoints disabled; the built-in per-commit autocheckpoint applies
+
+        // A live background flusher is the sole cap-checkpoint actor; skip
+        // before even stat-ing the WAL (see SetBackgroundCheckpointOwner).
+        if (IsBackgroundCheckpointOwner())
+            return;
 
         if (GetWalFileSize() < m_wal_cap_bytes)
             return;

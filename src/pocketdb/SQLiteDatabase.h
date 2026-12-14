@@ -58,6 +58,10 @@ namespace PocketDb
         // A value of 0 leaves the built-in per-commit behavior untouched.
         size_t m_wal_cap_bytes{0};
 
+        // Shared across instances: true while the background flusher is
+        // alive and therefore the sole cap-checkpoint actor.
+        static std::atomic<bool> m_bg_checkpoint_owner;
+
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);
 
@@ -135,7 +139,9 @@ namespace PocketDb
 
         // Called after every committed transaction on a write connection.
         // Runs the explicit WAL checkpoint when the WAL file reaches the
-        // configured cap. Read-only connections are a no-op.
+        // configured cap. Read-only connections are a no-op, and so are all
+        // connections while a background flusher (-sqlwalflush) is alive:
+        // the flusher is then the sole checkpoint source.
         void maybeCheckpoint();
 
         // Total WAL size in bytes over the main database and every attached
@@ -148,6 +154,16 @@ namespace PocketDb
         // by the commit-path cap (maybeCheckpoint), by Close(), and by the
         // background flush thread (WalController, reason "bg").
         void runCheckpoint(const char* reason);
+
+        // Sole-source checkpoint ownership (-sqlwalflush): while the
+        // background flush thread is alive it is the ONLY actor running
+        // cap-triggered checkpoints; the commit path then skips
+        // maybeCheckpoint() entirely. The background thread sets this flag
+        // once its connection is open and clears it on exit, so the inline
+        // cap checkpoint remains the fallback whenever no flusher is
+        // running (and the two never race - the 2026-12-12 revert lesson).
+        static void SetBackgroundCheckpointOwner(bool active);
+        static bool IsBackgroundCheckpointOwner();
     };
 
     typedef shared_ptr<SQLiteDatabase> SQLiteDatabaseRef;

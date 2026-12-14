@@ -75,6 +75,12 @@ namespace PocketServices
         if (sqlite3_exec(sqliteDbInst->m_db, CHECKPOINT_CACHE_PRAGMA, nullptr, nullptr, nullptr) != SQLITE_OK)
             LogPrintf("WalController: failed to apply %s\n", CHECKPOINT_CACHE_PRAGMA);
 
+        // From here on this thread is the SOLE cap-checkpoint actor: the
+        // commit path skips maybeCheckpoint() while the flag is set, so the
+        // inline cap checkpoints and the background flusher never both run
+        // (the racing pair behind the 2026-12-12 stall/revert).
+        PocketDb::SQLiteDatabase::SetBackgroundCheckpointOwner(true);
+
         // Start worker infinity loop
         while (!shutdown.load())
         {
@@ -87,6 +93,11 @@ namespace PocketServices
             if (wal > 0 && wal >= walFlushCapBytes)
                 sqliteDbInst->runCheckpoint("bg");
         }
+
+        // Hand cap-checkpoint ownership back to the commit path before
+        // closing this connection, so no window exists where neither actor
+        // checkpoints (and none where both do).
+        PocketDb::SQLiteDatabase::SetBackgroundCheckpointOwner(false);
 
         // Shutdown DB
         sqliteDbInst->m_connection_mutex.lock();
