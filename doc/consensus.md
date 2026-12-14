@@ -45,9 +45,11 @@ receive (b-msghand, net_processing)
               ConnectBlock             2070   ← the rest of consensus
 ```
 
-`ActivateBestChain` has two callers during IBD — msghand (per block) and the
-persistent `ThreadImport` loop (`init.cpp`, never exits) — which ping-pong
-`cs_main` (experiment E1 in the bottleneck doc).
+`ActivateBestChain` has two potential callers (msghand per block; the `ThreadImport`
+loop in `init.cpp`), but gdb sampling (2026-12-14) shows the import loop **sleeps**
+during network-driven IBD — msghand is the sole connector. A third `cs_main`
+participant matters instead: the reporting-only `WebPostProcessor` worker acquires
+`cs_main` (via `ChainActive()`) once per height while catching up (see §7).
 
 ---
 
@@ -282,6 +284,15 @@ Consistency mechanisms:
 ## 7. Areas for improvement
 
 **Consensus-safe perf (validated by tests, bit-identical outcomes):**
+- *WebPostProcessor during catch-up (highest value/risk ratio)*: the web indexer
+  is provably off the consensus path (§3: no consensus reads; failures swallowed;
+  never rolled back), yet while behind it runs a sleepless per-height loop that
+  burns a core, commits one WAL `fdatasync` per height into the **same**
+  main.sqlite3 WAL, grabs `cs_main` once per height (`ChainActive()` in
+  `ProcessNextHeight`), and adds WAL volume that triggers the forced-checkpoint
+  stalls. Throttle/pause during IBD and batch heights per transaction —
+  consensus outcomes bit-identical by construction (experiment E7 in the
+  bottleneck doc).
 - *Payload pipeline redundancy*: intake already holds `PocketBlock`; connect
   re-reads it from SQLite (`Accessor::GetBlock`). A validated hand-off cache
   (keyed by hash+height, strict reorg invalidation, fall back to reconstruction)
