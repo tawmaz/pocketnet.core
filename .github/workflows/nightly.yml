@@ -23,6 +23,24 @@
 #     framework keeps those and they contain each node's debug.log
 #   - job timeout 300 -> 420 min
 #
+# v3 (2026-12-14): fixed the sampler's nested quoting (v2 died on a bash
+# parse error AFTER the build; neither suite ran). Diagnostics ran clean:
+# cgroup oom_kill=0 -> the v1 node-death failures are NOT memory-related;
+# base suite reproduced v1 exactly (151 failures, deterministic, latent at
+# fork level - example_test.py fails on the rev1 build too). The pocketnet
+# suite NEVER RAN: test_runner.py has no shebang, so ./test_runner.py hit
+# ENOEXEC and sh spewed "import: not found".
+#
+# v4 (2026-12-14):
+#   - pocketnet suite invoked as `python3 test_runner.py` (works regardless
+#     of the missing shebang; adding one to the repo file is a separate
+#     decision)
+#   - procps in the container so the sampler's free/pgrep actually work
+#   - --jobs 4 restored (OOM hypothesis disproved; v1 did 193/199 in ~23 min
+#     at jobs 4)
+#   - base cap 4500 -> 3600 s (v3 still ended at its cap: 192/199 done by
+#     ~56 min, then ~7 tests hung until the kill)
+#
 # Per-push build+unit-test CI lives in .github/workflows/ci.yml on the
 # syncing_performance_optimization branch.
 
@@ -58,7 +76,7 @@ jobs:
             apt-get install -y -q --no-install-recommends \
               git ca-certificates build-essential autoconf automake libtool pkg-config \
               autotools-dev libevent-dev libssl-dev libsqlite3-dev libzmq3-dev \
-              libboost-all-dev libdb5.3++-dev python3 bison
+              libboost-all-dev libdb5.3++-dev python3 bison procps
             git config --global --add safe.directory /source
             ./autogen.sh
             ./configure --without-gui --with-incompatible-bdb --disable-bench \
@@ -79,10 +97,10 @@ jobs:
             SAMPLER=$!
             rc=0
             echo "::group::Upstream base functional suite (BASE_SCRIPTS)"
-            timeout 4500 python3 test/functional/test_runner.py --jobs 2 --quiet || rc=1
+            timeout 3600 python3 test/functional/test_runner.py --jobs 4 --quiet || rc=1
             echo "::endgroup::"
             echo "::group::PocketNet functional suite"
-            (cd test/functional/pocketnet && timeout 5400 ./test_runner.py) || rc=1
+            (cd test/functional/pocketnet && timeout 5400 python3 test_runner.py) || rc=1
             echo "::endgroup::"
             kill $SAMPLER 2>/dev/null || true
             free -m > /source/memlog-final.txt 2>/dev/null || true
