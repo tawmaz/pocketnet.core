@@ -58,17 +58,11 @@ jobs:
             # bsdextrautils: hexdump, required by configure with --enable-tests
             git config --global --add safe.directory /source
             ./autogen.sh
-            # Handoff configure flags verbatim (+ --enable-tests for the unit suite).
-            # --disable-openssl-tests is unknown at top level (harmless WARNING) and
-            # gets forwarded to secp256k1's sub-configure: it drops the OpenSSL
-            # DER-parser cross-check in secp256k1 v0.1's tests, which fails against
-            # OpenSSL 3.x's stricter DER parsing (secp256k1 parses, d2i_ECDSA_SIG
-            # rejects non-canonical inputs -> "Failure 10", CHECK abort). Verified:
-            # with the flag, secp256k1 `make check` is 2/2 PASS on Debian 13.
+            # Handoff configure flags verbatim (+ --enable-tests for the unit suite)
             ./configure --without-gui --with-incompatible-bdb --disable-bench \
               --without-miniupnpc --disable-shared --with-pic --enable-benchmark=no \
               --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
-              --enable-experimental --enable-tests --disable-openssl-tests
+              --enable-experimental --enable-tests
             make -j"$(nproc)"
             make check
           '
@@ -215,14 +209,11 @@ jobs:
           #   --with-boost-system=no: boost 1.89 removed the empty libboost_system
           #     stub (System has been header-only since 1.69); the tree uses no
           #     BOOST_SYSTEM_LIB symbols and no HAVE_BOOST_SYSTEM
-          # --disable-openssl-tests: same OpenSSL-3.x DER cross-check issue as the
-          # linux job (see comment there); macos also runs `make check`.
           ./configure --without-gui --with-incompatible-bdb --disable-bench \
             --without-miniupnpc --disable-shared --with-pic --enable-benchmark=no \
             --with-bignum=no --enable-module-recovery --enable-module-schnorrsig \
             --enable-experimental --enable-tests \
-            --with-boost-libdir="$(brew --prefix)/lib" --with-boost-system=no \
-            --disable-openssl-tests
+            --with-boost-libdir="$(brew --prefix)/lib" --with-boost-system=no
           make -j"$(sysctl -n hw.ncpu)"
           make check
 
