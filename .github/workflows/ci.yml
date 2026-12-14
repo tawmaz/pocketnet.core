@@ -67,11 +67,14 @@ jobs:
             make check
           '
 
-      - name: Upload pocketcoind
+      - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: pocketcoind-linux-debian-trixie-x86_64
-          path: src/pocketcoind
+          name: pocketnetcore-linux-debian-trixie-x86_64
+          path: |
+            src/pocketcoind
+            src/pocketcoin-cli
+            src/pocketcoin-tx
           retention-days: 14
           if-no-files-found: error
 
