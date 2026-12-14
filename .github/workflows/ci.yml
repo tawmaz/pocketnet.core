@@ -151,12 +151,14 @@ jobs:
     name: macos-arm64 (build + unit tests)
     # GitHub's macOS arm64 hosted runners are capacity-starved platform-wide
     # (since ~Nov 2026): jobs queue ~15 min then cancel with zero steps, on
-    # every arm64 label (tried macos-15 x4 and macos-26 x1 on 2026-12-14;
-    # Intel labels reported affected too; xlarge unpublished). Staying on
-    # macos-26 (current-gen) and letting the macos-retry.yml auto-retry tier
-    # (default branch, every 2 h) keep trying. Permanent fix if mac CI becomes
-    # important: a self-hosted or third-party Apple Silicon runner.
-    runs-on: macos-26
+    # every arm64 label (8 cancellations on 2026-12-14: macos-15 x5,
+    # macos-26 x3; Intel reported affected too). FINAL EXPERIMENT: -xlarge
+    # (larger machines, less demand contention, unpublished capacity
+    # behavior). If this is also starved, revert to plain macos-26 and ride
+    # out the macos-retry.yml auto-retry tier (default branch, every 2 h).
+    # Permanent fix if mac CI becomes important: self-hosted or third-party
+    # Apple Silicon runner.
+    runs-on: macos-26-xlarge
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     timeout-minutes: 150
     # NOT the depends system: depends/hosts/darwin.mk pins Xcode 12.2 / SDK 11.0
