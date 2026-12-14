@@ -49,11 +49,19 @@ namespace PocketDb
     public:
         // What one checkpoint attempt did, taken from SQLite's own counters
         // (sqlite3_wal_checkpoint_v2) rather than inferred from timings.
+        //
+        // Note what SQLite reports: nLog is the number of frames in the WAL when
+        // the call started and nCkpt is the checkpoint *position* (mxFrame) when
+        // it ended - not the number of frames this call copied. A PASSIVE
+        // checkpoint over an already-checkpointed WAL reports the same position
+        // again, so "did this call move anything" is the change in that position,
+        // tracked per connection in m_ckpt_position and reported as frames_moved.
         struct WalCheckpointInfo
         {
             int result = SQLITE_OK;   // SQLITE_OK, SQLITE_BUSY, ...
             int n_log = 0;            // frames in the WAL when it started
-            int n_ckpt = 0;           // frames in the database file when it ended
+            int n_ckpt = 0;           // checkpoint position when it ended
+            int frames_moved = 0;     // frames THIS call copied (see below)
             size_t wal_before = 0;    // WAL file size before / after (bytes)
             size_t wal_after = 0;
             double seconds = 0;
@@ -76,6 +84,13 @@ namespace PocketDb
         // alive with its connection open (diagnostics only - the commit path
         // checkpoints either way, see SQLiteDatabase.h).
         static std::atomic<bool> m_bg_flusher_active;
+
+        // Checkpoint position (SQLite's nCkpt / mxFrame) as of the last
+        // checkpoint call on THIS connection, so WalCheckpointInfo::frames_moved
+        // can report what that call actually copied. Only the two WAL
+        // checkpoint entry points read or write it, and each connection has its
+        // own; a successful TRUNCATE or an empty WAL resets it to 0.
+        int m_ckpt_position{0};
 
         bool BulkExecute(string sql);
         string GetPragmaValue(const string& pragmaName);

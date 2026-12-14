@@ -419,6 +419,17 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_CHECK_MESSAGE(info.n_log > 0, "the WAL reported no frames");
         BOOST_CHECK_MESSAGE(info.n_ckpt == info.n_log,
             "a passive pre-flush copied " << info.n_ckpt << " of " << info.n_log << " frames");
+        // SQLite reports a *position*, not a per-call count, so frames_moved is
+        // the delta this code tracks. The flusher's log line is gated on it - a
+        // naive "n_ckpt > 0" gate logs every idle cycle (seen in the regtest
+        // smoke run: 247 of 247 frames, once per second, forever).
+        BOOST_CHECK_MESSAGE(info.frames_moved == info.n_log,
+            "first pre-flush reported " << info.frames_moved << " frames moved of " << info.n_log);
+
+        // Nothing new written: the next pre-flush must report nothing moved.
+        const auto idle = preflush.preFlushWal("test");
+        BOOST_CHECK_EQUAL(idle.result, SQLITE_OK);
+        BOOST_CHECK_EQUAL(idle.frames_moved, 0);
 
         // PASSIVE copies frames; it does not reset the write offset, so the file
         // stays (this is exactly what made the S2c WAL grow to gigabytes while
@@ -429,6 +440,18 @@ namespace pocketdb_wal_checkpoint_tests
         CommitOneWrite(++version);
         CommitOneWrite(++version);
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
+
+        // ...and the frames those commits wrote are visible to the next
+        // pre-flush. Those two commits land in a *restarted* WAL cycle (the
+        // pre-flush above checkpointed every frame, and SQLite restarts the cycle
+        // on the next write transaction without touching the file size), so the
+        // delta against the previous position would come out negative - the
+        // baseline has to notice the restart.
+        const auto second = preflush.preFlushWal("test");
+        BOOST_CHECK_EQUAL(second.result, SQLITE_OK);
+        BOOST_CHECK_MESSAGE(second.frames_moved > 0,
+            "a pre-flush after new commits reported no frames moved (pos "
+            << second.n_ckpt << ", log " << second.n_log << ")");
 
         // ...and the write connection's own TRUNCATE reclaims the file with every
         // committed row still there. Data-safety check for running a checkpoint
@@ -448,7 +471,17 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_CHECK_EQUAL(info.result, SQLITE_OK);
         BOOST_CHECK_MESSAGE(info.n_ckpt == info.n_log,
             "a truncate checkpoint copied " << info.n_ckpt << " of " << info.n_log << " frames");
+        BOOST_CHECK_MESSAGE(info.frames_moved == info.n_log,
+            "a truncate checkpoint reported " << info.frames_moved << " frames moved of " << info.n_log);
         BOOST_CHECK_EQUAL(WalFileSize(), 0u);
+
+        // A successful TRUNCATE restarts the WAL, so the delta baseline has to
+        // follow it - otherwise the next checkpoint would report the same frames
+        // as copied twice.
+        const auto again = SQLiteDbInst.runCheckpoint("test");
+        BOOST_CHECK_EQUAL(again.result, SQLITE_OK);
+        BOOST_CHECK_EQUAL(again.n_log, 0);
+        BOOST_CHECK_EQUAL(again.frames_moved, 0);
     }
 
     BOOST_AUTO_TEST_SUITE_END()

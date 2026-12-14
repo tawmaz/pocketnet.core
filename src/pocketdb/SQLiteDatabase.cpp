@@ -7,6 +7,7 @@
 #include "pocketdb/SQLiteDurability.h"
 #include "util/system.h"
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 #include "pocketdb/pocketnet.h"
@@ -790,13 +791,27 @@ namespace PocketDb
         info.wal_after = GetWalFileSize();
         info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
 
+        // nCkpt is a position, not a per-call count (see WalCheckpointInfo): an
+        // idle WAL reports the same position every cycle. The delta is what was
+        // copied now, which is also what the log line below is gated on.
+        //
+        // A fully checkpointed WAL gets its cycle restarted by the next write
+        // transaction (mxFrame back to 0, file size untouched), so a position
+        // smaller than the last one means the old position is not comparable
+        // any more. Restart-with-more-frames-than-before is the one case this
+        // under-reports, never "did anything move".
+        if (walBefore == 0 || info.n_log < m_ckpt_position)
+            m_ckpt_position = 0;
+        info.frames_moved = std::max(0, info.n_ckpt - m_ckpt_position);
+        m_ckpt_position = (info.n_log == 0 ? 0 : info.n_ckpt);
+
         // Logged only when frames actually moved, otherwise a 1 s cycle would
         // spam debug.log during IBD.
-        if (info.n_ckpt > 0 || (ret != SQLITE_OK && (ret & 0xff) != SQLITE_BUSY))
-            LogPrintf("PocketDb: WAL preflush (%s) ret=%d (%s): copied %d of %d frames in %.3f s, "
+        if (info.frames_moved > 0 || (ret != SQLITE_OK && (ret & 0xff) != SQLITE_BUSY))
+            LogPrintf("PocketDb: WAL preflush (%s) %s: copied %d of %d frames (pos %d) in %.3f s, "
                       "wal %zu -> %zu bytes\n",
-                reason, ret, sqlite3_errstr(ret), info.n_ckpt, info.n_log, info.seconds,
-                info.wal_before, info.wal_after);
+                reason, ret == SQLITE_OK ? "ok" : sqlite3_errstr(ret), info.frames_moved, info.n_log,
+                info.n_ckpt, info.seconds, info.wal_before, info.wal_after);
 
         return info;
     }
@@ -836,6 +851,16 @@ namespace PocketDb
             nCkpt = 0;
             const int passive = sqlite3_wal_checkpoint_v2(m_db, nullptr, SQLITE_CHECKPOINT_PASSIVE, &nLog, &nCkpt);
 
+            info.result = ret;
+            info.n_log = nLog;
+            info.n_ckpt = nCkpt;
+            if (info.wal_before == 0 || nLog < m_ckpt_position)
+                m_ckpt_position = 0;   // empty WAL or a restarted cycle
+            info.frames_moved = std::max(0, nCkpt - m_ckpt_position);
+            m_ckpt_position = (nLog == 0 ? 0 : nCkpt);   // no TRUNCATE happened
+            info.wal_after = GetWalFileSize();
+            info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
+
             // Log the actual result codes, not just done/failed. A reader-BUSY on
             // the backfill lock is reset to SQLITE_OK inside SQLite (walCheckpoint),
             // so a non-OK `passive` here is a genuine error (I/O, NOMEM, interrupt)
@@ -844,13 +869,8 @@ namespace PocketDb
             LogPrintf("PocketDb: WAL checkpoint (%s) busy - truncate ret=%d (%s), passive ret=%d (%s), "
                       "copied %d of %d frames, wal %zu -> %zu bytes\n",
                 reason, ret, sqlite3_errstr(ret), passive, sqlite3_errstr(passive),
-                nCkpt, nLog, info.wal_before, GetWalFileSize());
+                info.frames_moved, info.n_log, info.wal_before, info.wal_after);
 
-            info.result = ret;
-            info.n_log = nLog;
-            info.n_ckpt = nCkpt;
-            info.wal_after = GetWalFileSize();
-            info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
             return info;
         }
 
@@ -868,6 +888,10 @@ namespace PocketDb
         info.result = ret;
         info.n_log = nLog;
         info.n_ckpt = nCkpt;
+        if (info.wal_before == 0 || nLog < m_ckpt_position)
+            m_ckpt_position = 0;   // empty WAL or a restarted cycle (see preFlushWal)
+        info.frames_moved = std::max(0, nCkpt - m_ckpt_position);
+        m_ckpt_position = 0;   // a successful TRUNCATE restarts the WAL
         info.wal_after = GetWalFileSize();
         info.seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() / 1000.0;
 
@@ -877,7 +901,7 @@ namespace PocketDb
         else
             LogPrintf("PocketDb: WAL checkpoint (%s) completed: wal %zu -> %zu bytes, copied %d of %d frames "
                       "in %.3f s\n",
-                reason, info.wal_before, info.wal_after, info.n_ckpt, info.n_log, info.seconds);
+                reason, info.wal_before, info.wal_after, info.frames_moved, info.n_log, info.seconds);
 
         return info;
     }
