@@ -42,7 +42,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          run_info=$(gh run list --workflow ci.yml --branch syncing_performance_optimization --limit 1 --json databaseId,createdAt,status --jq '.[0].databaseId + " " + .[0].createdAt + " " + .[0].status')
+          run_info=$(gh run list --workflow ci.yml --branch syncing_performance_optimization --limit 1 --json databaseId,createdAt,status --jq '.[0] | "\(.databaseId) \(.createdAt) \(.status)"')
           id=$(echo "$run_info" | cut -d' ' -f1)
           created=$(echo "$run_info" | cut -d' ' -f2)
           status=$(echo "$run_info" | cut -d' ' -f3)
