@@ -336,6 +336,82 @@ counter. A cheap diagnostic — log cursor-vs-tip every N heights, or expose it 
 would be needed to say whether `-webpauseibd` protects against unbounded lag at
 higher block rates or only moves the cost around.
 
+## `tipbench` / `tipnobench`: the mainnet accept-path split (Dec 15, 15:55–16:24Z)
+
+Every mainnet row so far ran without `-debug=bench`, so the accept path had only
+ever been split on testnet. Two short legs closed that gap: `tipbench` (1,200 s,
+resumed the `tipweb` datadir at h=1,039,645, `-sqlsync=normal -sqlcachesize=512
+-debug=bench`) and `tipnobench` (425 s control, same datadir, same flags, no
+bench). Both `died=0`. Mined with `profile/leg_stages.py` and
+`profile/leg_acceptfit.py`; log archived at `profile/4h/tipbench.debug.log.gz`
+(5.4 MB gz, 65 MB raw, 35,084 `ProcessBlock` samples).
+
+### Per-stage cost, ms per block (35,084 blocks)
+
+| stage | ms/blk | share of `Connect block` |
+|---|---|---|
+| **`Connect block` (total)** | **18.47** | 100% |
+| `-- Accept SQLite` (`TransRepoInst.InsertTransactions`) | **13.66** | 74% |
+| `SQLite indexing` (`ChainPostProcessing::Index`) | 10.82 | 59% |
+| `-- IndexRatings` | 3.35 | |
+| `-- IndexChain` | 1.43 | |
+| `-- IndexBlock` | 1.42 | |
+| `-- IndexModeration` + `IndexBadges` | 0.03 | |
+| `Checking rewards` (PoS coinage) | 2.96 | 16% |
+| `Sanity checks` | 2.14 | 12% |
+| `Consensus validation` (`SocialConsensusHelper::Validate`) | 1.60 | 9% |
+| `Load block from disk` | 0.62 | 3% |
+| `Accept LeveDb`, `Flush`, `Writing chainstate`, everything else | ≤ 0.06 each | < 1% |
+
+The stages do not sum to the parent (they nest and overlap), but the ranking is
+unambiguous: **the payload insert is three quarters of connect**, and the second
+biggest item is the ratings index.
+
+### The per-transaction fit, mainnet vs testnet
+
+`leg_acceptfit.py` splits `Accept SQLite` into a fixed and a per-transaction part
+using the bench line's own `ms/txin` denominator (which is really payload tx
+count — `validation.cpp:4617`):
+
+| | intercept (fixed per block) | slope (per payload tx) | mean tx/blk | per-tx share of the insert |
+|---|---|---|---|---|
+| **mainnet (this leg)** | **2.42 ms** | **1.093 ms** | 10.3 (median 6, max 255) | 82.3% (394.2 s of 479.1 s) |
+| testnet (s2dv2 leg) | 24.6 ms | 2.764 ms | ~46 | 84% |
+
+Same shape, very different magnitude: mainnet's per-tx cost is **2.5x cheaper**
+and its fixed part **10x cheaper**. So the testnet fit does not transfer — the
+plan's `2.764 ms/tx` would have predicted 28 ms/blk here against 13.66 measured.
+Why testnet is dearer per transaction is **not established**; candidates are
+block composition at 1.75 M, the restored archive's page/freelist layout, and
+cache warmth at the time of that leg. Treat the testnet numbers as a shape
+model, not a magnitude model.
+
+What this means for the remaining levers: on mainnet the addressable slice for
+PREPOP/RowidWriter is the per-tx term, 1.093 ms × 10.3 tx ≈ **11.3 ms/blk of the
+18.5 ms/blk connect path** (61%), i.e. up to ~40% of the wall clock at this
+leg's 28.5 blk/s and ~15% at the 4 h rows' 76 blk/s. The fixed per-block part is
+only 2.42 ms, so checkpoint/commit-shaped work is *not* where the insert cost
+sits on mainnet.
+
+### Control: what bench logging costs, and why these legs are slow
+
+| | `tipbench` (bench on) | `tipnobench` (control) |
+|---|---|---|
+| window | 15:55:06 → 16:15:19 (1,200 s) | 16:16:56 → 16:24:01 (425 s) |
+| heights | 1,039,645 → 1,073,852 (+34,207) | 1,074,047 → 1,087,343 (+13,296) |
+| rate | 28.51 blk/s | **31.28 blk/s** |
+
+**Bench logging costs ~8.9%** — real, but an order of magnitude short of
+explaining the gap to the 4 h rows (76–122 blk/s in nearby height ranges). Both
+legs ran at ~28–31 blk/s in the same afternoon while the 4 h rows ran at 76+ at
+18:00–22:00Z and 02:00–06:00Z, with the same 11 peers and the LAN peer up in
+both. Cumulative `getnettotals` says the node was fed at 0.2 MiB/s here against
+0.3–0.4 MiB/s in the 4 h rows, and these blocks are ~9.2 KiB each against the
+4 h run's ~4.8 KiB average. So in the afternoon the node was **supply-bound, not
+write-bound** — which is fine for this experiment (per-block stage costs do not
+depend on how fast blocks arrive) but means these two legs must never be quoted
+as throughput results.
+
 ## Not measured in the December run (next session's starting list)
 
 - `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned
@@ -345,8 +421,11 @@ higher block rates or only moves the cost around.
   running, so "it kept up" is inferred from `web_db_bytes`, not measured. Needs
   a counter (log cursor-vs-tip, or surface it in RPC) before anyone builds a
   catch-up story on top of it.
-- Any `-debug=bench` split on mainnet: all three legs ran **without** it, so
-  there is still no mainnet accept-path breakdown. The testnet-only split
+- A `-debug=bench` split **under supply conditions like the 4 h rows**: the
+  split above was taken at 28–31 blk/s (afternoon, supply-bound), so its
+  per-stage ranking is sound but its absolute ms/blk were measured with the
+  write path idle-ish. Re-running it inside a 4 h row would put those numbers on
+  the same footing as the 76 blk/s regime. The testnet-only fit
   (`profile/leg_stages.py`, `profile/leg_acceptfit.py`:
   `ms/blk = 24.6 + 2.764 × payload_tx`) is the best available shape model and
   has not been checked against mainnet block mix.

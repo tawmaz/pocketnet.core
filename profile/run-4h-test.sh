@@ -43,6 +43,10 @@ run_scenario() {
     local daemon="$2"
     local cli="$3"
     local extra_args="$4"
+    # 5th arg = resume: keep the existing datadir instead of wiping it. Used by
+    # the -debug=bench split leg, which wants to continue the height range the
+    # previous 4 h row covered (same blocks, same regime, bench logging on).
+    local resume="${5:-0}"
 
     echo ""
     log "================================================================"
@@ -57,9 +61,15 @@ run_scenario() {
 
     # Fresh, empty datadir (this is what "clear out the blockchain data" means
     # here: a dedicated test datadir, identical for every scenario)
-    rm -rf "$DATADIR"
-    mkdir -p "$DATADIR"
-    log "cleared datadir at $DATADIR"
+    if [ "$resume" = "1" ]; then
+        local h_resume
+        h_resume=$("$cli" -datadir="$DATADIR" getblockcount 2>/dev/null || echo NA)
+        log "RESUME=1: keeping the existing datadir at $DATADIR (last known height $h_resume)"
+    else
+        rm -rf "$DATADIR"
+        mkdir -p "$DATADIR"
+        log "cleared datadir at $DATADIR"
+    fi
 
     # Launch the daemon in the foreground under setsid (no -daemon) with a captured PID
     log "launching daemon (fresh datadir)"
@@ -153,7 +163,7 @@ run_scenario() {
 # this script selects) wiped the test datadir and started `baseline` on the
 # 0.22.21 binary, which only stopped when it was noticed 4 minutes later.
 SCENARIOS="${*:-${SCENARIOS:-}}"
-declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tip-defaults]=1)
+declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tipbench]=1 [tipnobench]=1 [tip-defaults]=1)
 if [ -z "${SCENARIOS//[[:space:]]/}" ]; then
     echo "ERROR: no scenario named. Pass names as arguments (./run-4h-test.sh tipweb) or set SCENARIOS." >&2
     exit 1
@@ -206,6 +216,27 @@ for scenario in $SCENARIOS; do
             # per height (WebPostProcessing.cpp), so this leg is also the first
             # mainnet evidence of what that worker costs at 70+ blk/s.
             run_scenario "tipweb" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -webpauseibd=0"
+            ;;
+        tipbench)
+            # The -debug=bench split on mainnet: every other mainnet row ran
+            # without bench logging, so the accept-path breakdown has only ever
+            # existed for testnet (profile/leg_stages.py, leg_acceptfit.py's
+            # ms/blk = 24.6 + 2.764 x payload_tx). This leg RESUMEs the previous
+            # datadir instead of wiping it, so it covers the same height range
+            # and the same flags as `tip` - the only difference is bench logging,
+            # which costs a little I/O and is why its blk/s is not a headline.
+            # Window is short (DURATION env); mine the log afterwards.
+            run_scenario "tipbench" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -debug=bench" 1
+            ;;
+        tipnobench)
+            # Control for `tipbench`: same resumed datadir, same flags, but no
+            # -debug=bench. The bench leg ran at 28.5 blk/s where the 4 h `tip`
+            # row did 76-122 blk/s in nearby height ranges, and without this
+            # control there is no way to say whether the bench split's absolute
+            # ms/blk figures are inflated by the logging or the peer supply was
+            # simply slower that afternoon. 5 minutes is enough to separate the
+            # two; it is not a throughput measurement in its own right.
+            run_scenario "tipnobench" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512" 1
             ;;
         tip-defaults)
             # Same December build, out-of-the-box pragmas (no -sqlsync /

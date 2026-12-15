@@ -1151,3 +1151,31 @@ height **1,039,645** = **71.95 blk/s**, `died=0`.
 
 Full write-up with the decision rule that was registered before launch:
 `profile/4h-results.md` (`tipweb` section).
+
+## 10. Mainnet accept-path split (Dec 15, 15:55–16:24Z) — the number section 4 was missing
+
+All mainnet rows ran without `-debug=bench`, so until now the accept path had
+only ever been split on testnet. `tipbench` (1,200 s, resumed at h=1,039,645,
+`-debug=bench`) plus a `tipnobench` control (425 s, same datadir, no bench)
+closed that. Full tables in `profile/4h-results.md`; the two findings that
+change the plan:
+
+1. **The payload insert is 74% of connect on mainnet** — `Accept SQLite`
+   13.66 ms/blk of `Connect block` 18.47 ms/blk (35,084 blocks). Next largest
+   items: `SQLite indexing` 10.82 (of which `IndexRatings` 3.35), `Checking
+   rewards` 2.96, `Sanity checks` 2.14, `Consensus validation` 1.60.
+2. **The testnet fit does not transfer.** Mainnet is
+   `ms/blk = 2.42 + 1.093 × payload_tx` (mean 10.3 tx/blk) against testnet's
+   `24.6 + 2.764 × payload_tx`: per-tx 2.5x cheaper, fixed part 10x cheaper.
+   The per-tx term is still 82% of the insert on mainnet, so PREPOP/RowidWriter
+   remains the right target — but its mainnet ceiling is ~11.3 ms/blk of an
+   18.5 ms/blk connect path, not the testnet-sized number. Why testnet is dearer
+   per tx is unestablished (block composition, restored-archive layout, cache
+   warmth); use the testnet numbers as a shape model only.
+
+Two cautions that go with those numbers: bench logging costs **8.9%** (control
+leg, 31.28 vs 28.51 blk/s), and both legs ran **supply-bound** at 28–31 blk/s
+that afternoon against 76–122 blk/s in the 4 h rows, with the same 11 peers and
+the LAN peer up in both. Per-block stage costs are supply-independent, so the
+ranking stands; the absolute ms/blk were measured with the write path idle-ish,
+and neither leg is a throughput result.
