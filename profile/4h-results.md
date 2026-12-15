@@ -271,6 +271,51 @@ because they move the same levers:
   Chain line has the `cap attempts=`/`skipped=` numbers. A cheap follow-up is to
   add `m_file_path` to that line so it stops needing inference.
 
+## Running now: `tipweb` (web worker enabled during IBD)
+
+Started 2026-12-15 02:52:11Z, window **02:53:02 → ~06:53:02Z** (14,400 s),
+height **1,940** at window start. Frozen `bin/pocketcoind-tip` (sha1
+`f86e0f00`), `extra_args=-sqlsync=normal -sqlcachesize=512 -webpauseibd=0` per
+the run log, fresh datadir, same LAN peer. Verified active at 02:55Z: zero
+`pausing web indexing` lines in `debug.log`, and `web.sqlite3` is growing
+(192 KB, WAL 4.1 MB) where in `tip`/`tipflush` it stayed at 114 KB all window.
+Scenario row in `profile/run-4h-test.sh` (`tipweb`), watcher writes
+`profile/4h/tipweb.watch.log` with the new per-file columns
+(`wal_all_bytes`, `web_wal_bytes`, `web_db_bytes`, `main_db_bytes`).
+
+This is the leg that prices S1, and the two comparisons it makes:
+
+| comparison | what it isolates |
+|---|---|
+| `tip` (76.37 blk/s) − `tipweb` | S1's IBD web-pause: the share of the December win that is "web indexing moved out of the window" |
+| `tipweb` vs Dec-4 `phase2` (32.40 blk/s) | the December code work (S2 WAL regime, S3b cache, S6a attach split) with the web worker back inside the window, i.e. closest to a like-for-like re-measurement of the `phase2` row |
+
+Pre-registered read (±7% band as everywhere else):
+
+- `tipweb` ≥ ~71 blk/s → the web worker costs almost nothing at mainnet rates
+  and **S1 is not a material contributor** to the 2.22x; the win is the write
+  path, and `-webpauseibd` stays a courtesy rather than a perf feature.
+- `tipweb` ~45–60 blk/s → S1 is worth roughly a third of the December gain, and
+  the honest headline becomes "2.2x total, of which ~1.4x code, ~1.5x deferral".
+- `tipweb` ~32–40 blk/s → S1 **is** the win; the remaining December work is
+  nearly invisible at mainnet rates.
+
+Secondary evidence to mine, regardless of which branch fires:
+
+- `web_db_bytes` growth: the size of the reporting backlog that `tip` deferred.
+  In `tip`/`tipflush` `web.sqlite3` ended at 114 KB. For scale only (different
+  height range, older build): the preserved `/root/.pocketcoin-test.saved-20261213`
+  datadir carries a 193 MB `web.sqlite3`. The like-for-like number is `tipweb`'s
+  own final `web_db_bytes`.
+- `cap_ckpt` / `cap_busy` and the close-time `WAL checkpoint stats` lines: with
+  the worker live, a second writer is in the WAL accounting again, so this is
+  the leg where checkpoint `busy` could come back.
+- Whether the worker can keep up at all: at 70 blk/s the chain produces a height
+  every 14 ms, so any per-height web cost above that makes its lag grow without
+  bound during IBD. If `web_db_bytes` plateaus or the web WAL pins at the cap,
+  that is the finding — and it argues the pause is a *correctness of resource
+  use* choice for IBD, with catch-up-after-sync as its own problem to solve.
+
 ## Not measured in the December run (next session's starting list)
 
 - `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned

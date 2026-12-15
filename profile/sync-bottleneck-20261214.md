@@ -1076,9 +1076,13 @@ edits), so a leg that wants "the current tree" must rebuild first.
 two new miners `profile/leg_stages.py` (per-stage accept split) and
 `profile/leg_acceptfit.py` (per-transaction fit); **both mainnet 4 h legs run and
 written up** in `profile/4h-results.md` (December section) with the flusher
-verdict. Remote `tawmaz/syncing_performance_optimization` tip = `37e7799f`;
-tag `rev2` -> `4559b9cf`; `rev1` -> `445f7f2a`. Nothing is running; the box is
-idle apart from a decaying load average.
+verdict. Tags on `tawmaz/syncing_performance_optimization`: `rev1` → `445f7f2a`,
+`rev2` → `1e704806`, `m4-mainnet-4h` → `5ab03af0`; the branch tip is the latest
+`profile:` commit (see `git log`). **Update at 02:53Z: a third mainnet leg is running** —
+`tipweb`, the same frozen binary and flag line as `tip` with only
+`-webpauseibd=0`, window 02:53:02Z → ~06:53:02Z, to price S1's share of the
+2.22x (protocol and pre-registered decision rule at the end of
+`profile/4h-results.md`). The box is otherwise idle.
 
 **Environment state to know before starting anything**
 - `/root/.pocketcoin-test` currently holds the **`tipflush`** leg's datadir
