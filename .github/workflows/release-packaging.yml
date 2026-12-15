@@ -1,0 +1,357 @@
+# Packaging stage: reproduces the artifact set of the pocketnetteam/pocketnet.core
+# GitHub releases (reference: 0.22.21). See doc/release-packaging.md for the
+# reverse-engineered layout and how each artifact is produced.
+#
+#   prepare           version detection via share/version.sh (same as build.yml)
+#   package-linux     ubuntu:20.04 docker + depends -> make deploy
+#                     -> pocketnetcore_<ver>_linux_x64_{daemon.bin,setup.deb,setup.tar.gz}
+#   package-windows   ubuntu:20.04 docker + mingw-w64 + NSIS -> make deploy
+#                     -> pocketnetcore_<ver>_win_x64_{daemon.bin,setup.exe}
+#   package-release   verify the layout against the 0.22.21 reference, write
+#                     SHA256SUMS.txt, publish a GitHub Release on this fork
+#
+# Upstream's build.yml ends in a deploy-binaries job on the self-hosted `dev.core`
+# runner that copies everything to pocketnetteam's /data release server; that stage
+# cannot run here, so this workflow is the fork equivalent: same build recipe
+# (same docker images, same depends cache keys, so caches are shared with
+# build.yml), then verification + publication to this fork's GitHub releases.
+#
+# macOS is deliberately absent: the 0.22.21 release ships no macOS assets, and
+# upstream's macOS jobs need code-signing secrets this fork does not have.
+#
+# NOTE: the windows job builds with Qt enabled (depends Qt 5.15.14) because the
+# release installer carries pocketcoin-qt.exe. ci.yml's windows job is NO_QT=1
+# and is not usable for release parity. First run builds depends from scratch
+# (hours); later runs restore the Actions cache.
+
+name: Release packaging
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref (branch/tag/sha) to package; empty = the dispatched ref"
+        required: false
+        default: ""
+      release_tag:
+        description: "Release tag to create; empty = v<version from share/version.sh>"
+        required: false
+        default: ""
+      prerelease:
+        description: "Mark the release as a prerelease"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packaging-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          # full history so share/version.sh can resolve a clean tag name when
+          # packaging exactly a tagged commit (otherwise <version>-<shortsha>)
+          fetch-depth: 0
+
+      - name: Save HEAD information
+        id: commit
+        run: |
+          git --no-pager log --decorate=short --pretty=oneline -n1 > head.txt
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Detect actual version
+        id: version
+        run: |
+          VERSION=$(./share/version.sh)
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Packaging version: $VERSION"
+          cat head.txt
+
+      - name: Upload head.txt
+        uses: actions/upload-artifact@v4
+        with:
+          name: head
+          path: ./head.txt
+          retention-days: 14
+
+  package-linux:
+    runs-on: ubuntu-22.04
+    needs: prepare
+    timeout-minutes: 240
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Cache depends
+        id: cache-depends
+        uses: actions/cache@v4
+        with:
+          path: depends/x86_64-pc-linux-gnu
+          # same key as build.yml so the two workflows share one depends cache
+          key: linux-depends-${{ hashFiles('depends/Makefile', 'depends/funcs.mk', 'depends/packages/**/*.mk') }}
+          restore-keys: linux-depends-
+
+      # Same container and recipe that produced the 0.22.21 linux assets
+      # (ubuntu:20.04 => glibc 2.31 floor, depends boost 1.81).
+      - name: Build + package in ubuntu:20.04 container
+        run: |
+          docker run --rm -v "$PWD":/source -w /source ubuntu:20.04 /bin/bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            apt-get install -y -q --no-install-recommends \
+              git build-essential libtool autotools-dev automake pkg-config bsdmainutils python3 \
+              libprotobuf-dev protobuf-compiler curl bison byacc
+
+            git config --global --add safe.directory /source
+
+            if [ ! -d "depends/x86_64-pc-linux-gnu" ] || [ -z "$(ls -A depends/x86_64-pc-linux-gnu)" ]; then
+              cd depends && make HOST=x86_64-pc-linux-gnu -j"$(nproc)" && cd ..
+            fi
+
+            ./autogen.sh
+            CONFIG_SITE=$PWD/depends/x86_64-pc-linux-gnu/share/config.site \
+              ./configure --prefix=/usr/local
+            make -j"$(nproc)"
+            # make deploy => POCKETCOIN_LINUX_INSTALLER:
+            #   make install DESTDIR=release -> tar.gz, then DEBIAN/control +
+            #   pocketnetcore.desktop + pocketcoin.png -> dpkg-deb -b -Zxz
+            make deploy
+          '
+
+      - name: Rename to release asset naming
+        run: |
+          VERSION='${{ needs.prepare.outputs.version }}'
+          set -eu
+          mkdir -p out
+          # daemon.bin is a byte-identical copy of the installed pocketcoind
+          # (verified against the 0.22.21 reference assets)
+          cp release/usr/local/bin/pocketcoind "out/pocketnetcore_${VERSION}_linux_x64_daemon.bin"
+          cp pocketnetcore_*_linux_x64_setup.deb "out/pocketnetcore_${VERSION}_linux_x64_setup.deb"
+          cp pocketnetcore_*_linux_x64.tar.gz    "out/pocketnetcore_${VERSION}_linux_x64.tar.gz"
+          ls -la out/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketnetcore-linux-x64
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packaging-logs
+          path: |
+            config.log
+            src/config.log
+          if-no-files-found: ignore
+
+  package-windows:
+    runs-on: ubuntu-22.04
+    needs: prepare
+    # first run compiles depends incl. Qt 5.15.14 from source - be patient
+    timeout-minutes: 360
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Cache depends
+        id: cache-depends
+        uses: actions/cache@v4
+        with:
+          path: depends/x86_64-w64-mingw32
+          # same key as build.yml so the two workflows share one depends cache
+          key: windows-depends-${{ hashFiles('depends/Makefile', 'depends/funcs.mk', 'depends/packages/**/*.mk') }}
+          restore-keys: windows-depends-
+
+      # Same container and recipe that produced the 0.22.21 windows assets.
+      - name: Build + package in ubuntu:20.04 container (mingw-w64 + NSIS)
+        run: |
+          docker run --rm -v "$PWD":/source -w /source ubuntu:20.04 /bin/bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            apt-get install -y -q --no-install-recommends \
+              git curl build-essential libtool autotools-dev automake pkg-config nsis g++-mingw-w64-x86-64
+            update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+
+            git config --global --add safe.directory /source
+
+            if [ ! -d "depends/x86_64-w64-mingw32" ] || [ -z "$(ls -A depends/x86_64-w64-mingw32)" ]; then
+              cd depends && make HOST=x86_64-w64-mingw32 -j"$(nproc)" && cd ..
+            fi
+
+            ./autogen.sh
+            CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/
+            make -j"$(nproc)"
+            # make deploy => POCKETCOIN_WIN_INSTALLER:
+            #   strip coind/qt/cli/tx into release/, then makensis on the
+            #   configure-generated share/setup.nsi (bundles pocketcoin-qt.exe,
+            #   Readme.txt, LICENSE, daemon/pocketcoind.exe, daemon/pocketcoin-cli.exe)
+            make deploy
+          '
+
+      - name: Rename to release asset naming
+        run: |
+          VERSION='${{ needs.prepare.outputs.version }}'
+          set -eu
+          mkdir -p out
+          cp release/pocketcoind.exe "out/pocketnetcore_${VERSION}_win_x64_daemon.bin"
+          cp pocketnetcore_*_win_x64_setup.exe "out/pocketnetcore_${VERSION}_win_x64_setup.exe"
+          ls -la out/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketnetcore-windows-x64
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packaging-logs
+          path: |
+            config.log
+            src/config.log
+          if-no-files-found: ignore
+
+  package-release:
+    runs-on: ubuntu-22.04
+    needs: [prepare, package-linux, package-windows]
+    timeout-minutes: 30
+    steps:
+      - name: Download linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pocketnetcore-linux-x64
+          path: dist/linux
+
+      - name: Download windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pocketnetcore-windows-x64
+          path: dist/win
+
+      - name: Verify layout against the 0.22.21 reference
+        run: |
+          set -eu
+          V='${{ needs.prepare.outputs.version }}'
+          cd dist
+          mkdir -p verify/linux verify/win
+
+          echo "== linux tarball =="
+          tar xzf "linux/pocketnetcore_${V}_linux_x64.tar.gz" -C verify/linux
+          for f in \
+            usr/local/bin/pocketcoind \
+            usr/local/bin/pocketcoin-qt \
+            usr/local/bin/pocketcoin-cli \
+            usr/local/bin/pocketcoin-tx \
+            usr/local/lib/libpocketcoinconsensus.so.0.0.0 \
+            usr/local/include/pocketcoinconsensus.h \
+            usr/local/share/man/man1/pocketcoind.1 \
+            usr/local/share/man/man1/pocketcoin-qt.1
+          do
+            test -e "verify/linux/$f" || { echo "::error::MISSING in tarball: $f"; exit 1; }
+          done
+          # bench_pocketcoin was in the 0.22.21 tarball; warn only (configure-flag dependent)
+          test -e verify/linux/usr/local/bin/bench_pocketcoin \
+            || echo "::warning::bench_pocketcoin not in tarball (present in the 0.22.21 reference)"
+
+          # daemon.bin must be a byte-identical copy of the installed pocketcoind
+          a=$(sha256sum < "linux/pocketnetcore_${V}_linux_x64_daemon.bin" | cut -d' ' -f1)
+          b=$(sha256sum < verify/linux/usr/local/bin/pocketcoind | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "::error::daemon.bin != pocketcoind from tarball"; exit 1; }
+
+          echo "== linux deb =="
+          DEB="linux/pocketnetcore_${V}_linux_x64_setup.deb"
+          DEB_INFO=$(dpkg-deb --info "$DEB")
+          echo "$DEB_INFO" | grep -q '^ Package: pocketnetcore' \
+            || { echo "::error::deb Package field wrong"; exit 1; }
+          echo "$DEB_INFO" | grep -q '^ Version:' \
+            || { echo "::error::deb Version field missing"; exit 1; }
+          dpkg-deb --contents "$DEB" > verify/deb-contents.txt
+          grep -q 'usr/local/share/applications/pocketnetcore.desktop' verify/deb-contents.txt \
+            || { echo "::error::deb missing desktop integration"; exit 1; }
+
+          echo "== windows NSIS =="
+          7z l "win/pocketnetcore_${V}_win_x64_setup.exe" > verify/win-listing.txt
+          grep -q 'pocketcoin-qt.exe' verify/win-listing.txt \
+            || { echo "::error::installer missing pocketcoin-qt.exe"; exit 1; }
+          grep -q 'daemon/pocketcoind.exe'      verify/win-listing.txt || { echo "::error::installer missing daemon/pocketcoind.exe"; exit 1; }
+          grep -q 'daemon/pocketcoin-cli.exe'   verify/win-listing.txt || { echo "::error::installer missing daemon/pocketcoin-cli.exe"; exit 1; }
+          grep -q 'Readme.txt'                  verify/win-listing.txt || { echo "::error::installer missing Readme.txt"; exit 1; }
+          grep -q 'LICENSE'                     verify/win-listing.txt || { echo "::error::installer missing LICENSE"; exit 1; }
+
+          # win daemon.bin must be a byte-identical copy of the installer's pocketcoind.exe
+          (cd verify/win && 7z x -y "$OLDPWD/win/pocketnetcore_${V}_win_x64_setup.exe" >/dev/null)
+          a=$(sha256sum < "win/pocketnetcore_${V}_win_x64_daemon.bin" | cut -d' ' -f1)
+          b=$(sha256sum < verify/win/daemon/pocketcoind.exe | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "::error::win daemon.bin != pocketcoind.exe from installer"; exit 1; }
+
+          echo "== checksums =="
+          sha256sum linux/pocketnetcore_* win/pocketnetcore_* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd dist
+          TAG='${{ inputs.release_tag }}'
+          if [ -z "$TAG" ]; then TAG="v${{ needs.prepare.outputs.version }}"; fi
+
+          cat > notes.md <<EOF
+          Packaging-stage output - same artifact layout as the pocketnetteam/pocketnet.core
+          releases (reference: 0.22.21; see doc/release-packaging.md).
+
+          - Built from commit \`${{ needs.prepare.outputs.commit }}\` (ref: \`${{ inputs.ref || github.ref }}\`)
+          - Version string: \`${{ needs.prepare.outputs.version }}\` (share/version.sh)
+          - Linux assets: .deb (pocketnetcore), tar.gz (make install tree), daemon.bin (= pocketcoind)
+          - Windows assets: NSIS setup.exe (pocketcoin-qt.exe + daemon/{pocketcoind,pocketcoin-cli}.exe), daemon.bin (= pocketcoind.exe)
+          - SHA256SUMS.txt is the only addition over the upstream release asset set
+          EOF
+
+          # no checkout in this job, so gh needs an explicit --repo
+          REPO="${GITHUB_REPOSITORY}"
+
+          # idempotent re-runs: replace an existing release/tag of the same name
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists - replacing"
+            gh release delete "$TAG" --repo "$REPO" --cleanup-tag --yes
+          fi
+
+          PRERELEASE=""
+          if [ '${{ inputs.prerelease }}' = "true" ]; then PRERELEASE="--prerelease"; fi
+
+          gh release create "$TAG" --repo "$REPO" \
+            --target '${{ needs.prepare.outputs.commit }}' \
+            --title "Pocketnet core ${TAG}" \
+            --notes-file notes.md \
+            $PRERELEASE \
+            linux/pocketnetcore_* \
+            win/pocketnetcore_* \
+            SHA256SUMS.txt
+
+          echo "Released:"
+          gh release view "$TAG" --repo "$REPO"
