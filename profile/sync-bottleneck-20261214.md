@@ -1244,3 +1244,57 @@ still to be attacked, the decisive experiment is wiring one of them behind a fla
 and running a 4 h mainnet A/B at production depth and contention — with the bench
 extended first to payload-bearing samples and full depth in the other four
 tables, so the offline number and the live number can be compared.
+
+## 12. The webpp worker, measured (`tipwebbench`, Dec 15 20:29–20:59Z) — and the lag nobody could see
+
+Leg: resumed datadir, `-webpauseibd=0 -debug=bench`, 1,801 s, h 1,087,977 →
+1,121,473 (18.6 blk/s, `died=0`). The worker was verifiably inline (zero pause
+lines) and processed **21,573 heights**. Log: `profile/4h/tipwebbench.debug.log.gz`.
+
+### What S6b would remove, priced
+
+| stage | heights | total | mean | median | p95 |
+|---|---|---|---|---|---|
+| `ProcessTags (Select)` ← main read-back | 3,269 | 1.33 s | 0.407 ms | 0.100 | 1.290 |
+| `ProcessSearchContent (Select)` ← main read-back | 7,056 | 0.19 s | 0.027 ms | 0.010 | 0.030 |
+| `ProcessTags (Prepare)` / `(Upsert)` | 3,269 | 0.07 / 2.14 s | 0.021 / 0.656 ms | | |
+| `ProcessSearchContent (Prepare)` / `(Upsert)` | 7,056 | 0.22 / 0.56 s | 0.031 / 0.080 ms | | |
+| **`ProcessNextHeight` (total)** | **21,573** | **546.62 s** | **25.34 ms** | 11.25 | 78.77 |
+
+The read-back S6b's ring would replace is **1.52 s of 546.62 s = 0.28%** of the
+worker's time. All instrumented DB work together is 4.5 s = 0.8%.
+
+**Verdict: do not build the ring for that reason.** The input's *provenance* is
+not this worker's cost.
+
+### Two things the numbers do say
+
+1. **~99% of the worker's time is unattributed** to any timer in the function, and
+   the untimed part is not idle: `UpsertBarteronAccounts`/`UpsertBarteronOffers`
+   (`WebPostProcessing.cpp:201-202`) run **outside** every bench timer and read
+   `Chain` and `Transactions` out of `main` per height (`WebRepository.cpp:420+`)
+   before writing `web.BarteronAccountTags`. So "the worker reads main" is bigger
+   than the two Selects — but it is spread across uninstrumented statements, which
+   is a different problem from where the data comes from.
+2. **The worker's ceiling is ~12 heights/s, and the lag is enormous.** Cursor at
+   stop: **296,173** against a chain at **1,121,473** — **825,300 heights behind**,
+   and widening (21,573 processed while the chain advanced 33,496 in 30 min). At
+   12 heights/s the backlog needs ~19 h to clear. This is not a pause artefact:
+   zero pause lines, zero `chain changed ... retrying`, zero exceptions.
+
+The lag was previously unmeasurable because nothing exposed the cursor. It does:
+`web.sqlite3`'s `System` table (`LastBlock`) — one `select` away, which is also
+the cheap "lag counter" this plan has been asking for. Every future leg should
+sample it.
+
+### What this means for the parallelism question
+
+The worker is the one part of the pipeline that is *embarrassingly* parallel —
+heights are independent rows, the web tables are reporting-only, and there is no
+consensus reader. Yet it runs at 12 heights/s on a 10-core box while 825k heights
+wait. That is a far bigger parallelism opportunity than anything on the connect
+path, and unlike the connect path it has no `cs_main` or single-writer constraint
+over the *web* file. The open question is whether 12 heights/s is intrinsic (per
+height commit/fsync) or contention with the sync path; `ProcessNextHeight` is only
+30% busy, so ~58 ms per height is spent outside the function, which points at
+scheduling or I/O rather than the work itself.

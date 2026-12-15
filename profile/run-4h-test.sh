@@ -163,7 +163,7 @@ run_scenario() {
 # this script selects) wiped the test datadir and started `baseline` on the
 # 0.22.21 binary, which only stopped when it was noticed 4 minutes later.
 SCENARIOS="${*:-${SCENARIOS:-}}"
-declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tipbench]=1 [tipnobench]=1 [tip-defaults]=1)
+declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tipbench]=1 [tipnobench]=1 [tipwebbench]=1 [tip-defaults]=1)
 if [ -z "${SCENARIOS//[[:space:]]/}" ]; then
     echo "ERROR: no scenario named. Pass names as arguments (./run-4h-test.sh tipweb) or set SCENARIOS." >&2
     exit 1
@@ -237,6 +237,17 @@ for scenario in $SCENARIOS; do
             # simply slower that afternoon. 5 minutes is enough to separate the
             # two; it is not a throughput measurement in its own right.
             run_scenario "tipnobench" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512" 1
+            ;;
+        tipwebbench)
+            # Prices S6b (the web hand-off ring) before anyone builds it. The webpp
+            # worker already emits per-height bench timers that split its work into
+            # the main.sqlite3 read-back - ProcessTags/ProcessSearchContent
+            # (Select) and (Prepare) - and the web.sqlite3 writes that stay no
+            # matter what - (Upsert). This leg runs the worker inline during IBD
+            # with bench on, so S6b's ceiling becomes a measured fraction of the
+            # worker's cost instead of an estimate. Resumes the datadir; the worker
+            # burns its backlog first, then follows the chain.
+            run_scenario "tipwebbench" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -webpauseibd=0 -debug=bench" 1
             ;;
         tip-defaults)
             # Same December build, out-of-the-box pragmas (no -sqlsync /
