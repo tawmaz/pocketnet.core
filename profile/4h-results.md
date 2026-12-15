@@ -137,8 +137,11 @@ started `tipflush` on a freshly wiped datadir at 22:06:56, then stopped
 4 h numbers (76.37 vs 32.40 blk/s), i.e. **2.36x** the blocks in the same
 window. Against the decision rule in section 6 of
 `profile/sync-bottleneck-20261214.md` (≥ ~500k win / ±7% neutral / < ~430k
-investigate `-sqlwalcap=0`), 1,103,961 is **a clear win** — the "investigate"
-branch is not needed.
+investigate `-sqlwalcap=0`), 1,103,961 is **a clear win**.
+(**Corrected Dec 15**: this originally concluded the "investigate
+`-sqlwalcap=0`" branch was not needed. The cap checkpoint was later measured at
+36.6% of this very window, so that comparison is back on the table — see the
+`tipflush`/`tipweb` sections and section 6 of `profile/sync-bottleneck-20261214.md`.)
 
 ### Matched-height comparison (the honest one)
 

@@ -1010,7 +1010,12 @@ covers the out-of-the-box comparison.
 
 **M4 first row — `tip`, complete 22:06:35Z.** 1,103,721 blocks in 14,452 s =
 **76.37 blk/s** vs `phase2`'s 32.40 blk/s (**+135.7%**), well past the "win"
-threshold, so the "investigate `-sqlwalcap=0`" branch is off the table. WAL
+threshold. (**Corrected Dec 15**: this line originally said the
+"`-sqlwalcap=0`" investigation was therefore off the table. It is not — the
+`tip`/`tipweb` logs later showed the cap checkpoint costing 36.6% and 26.5% of
+the window, so comparing against SQLite's built-in per-commit checkpointing is
+now the highest-value cheap experiment on the branch, not a settled question.)
+WAL
 stayed inside the cap (peak 496 MiB against `-sqlwalcap=512`), 918 cap
 checkpoints by the last watcher sample with `cap_busy=0` in every sample
 (the authoritative close-time line in `profile/4h/tip.stdout` says 936 cap
