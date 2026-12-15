@@ -1036,7 +1036,7 @@ Two readings that matter more than the headline:
 
 **M4 second row — `tipflush`, complete 02:08:03Z, and the flusher verdict.**
 Same binary (`bin/pocketcoind-tip`, sha1 `f86e0f00`), same flags plus
-`-sqlwalflush=600 -sqlwalpoint=512`, fresh datadir, 14,407 s, height
+`-sqlwalflush=2 -sqlwalflushcap=16 -sqlflushcachesize=32`, fresh datadir, 14,407 s, height
 **1,145,001** = **79.29 blk/s**, **+3.8% over `tip`** — flat under the ±7% rule.
 The close-time counters (both legs print them; `tip`'s survived in
 `profile/4h/tip.stdout` even though its `debug.log` was wiped, and `tipflush`'s

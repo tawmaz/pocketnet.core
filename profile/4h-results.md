@@ -167,7 +167,8 @@ the end of section 6), and the peer mix also changes hour to hour.
 
 ### `tipflush` row, WAL and flusher evidence
 
-Same binary, same flags, only the `-sqlwalflush=600 -sqlwalpoint=512` triple
+Same binary, same flags, only the `-sqlwalflush=2 -sqlwalflushcap=16
+-sqlflushcachesize=32` triple
 added, same 4 h window, fresh datadir. This pair isolates the flusher and
 nothing else. Numbers from `profile/4h/tipflush.stdout` (the harness's tee'd
 log, which carries the whole run's checkpoint lines plus the close-time

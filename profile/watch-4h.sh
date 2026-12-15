@@ -57,6 +57,14 @@ for i in $(seq 1 "$SAMPLES"); do
     rss=$(awk '/VmRSS/ {print int($2/1024)}' /proc/"$PID"/status 2>/dev/null)
     wal=$(stat -c %s "$DATADIR/pocketdb/main.sqlite3-wal" 2>/dev/null || echo NA)
     dbsz=$(du -sb "$DATADIR/pocketdb" 2>/dev/null | cut -f1)
+    # Per-file split. Matters on legs where the web indexer runs during IBD
+    # (-webpauseibd=0): there is no RPC for the webpp worker's cursor, so the
+    # web.sqlite3 file plus its WAL is the only external read on how far behind
+    # the reporting index is. -wal files may not exist at all, hence the find.
+    walall=$(find "$DATADIR/pocketdb" -name '*-wal' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
+    webwal=$(stat -c %s "$DATADIR/pocketdb/web.sqlite3-wal" 2>/dev/null || echo NA)
+    webdb=$(stat -c %s "$DATADIR/pocketdb/web.sqlite3" 2>/dev/null || echo NA)
+    maindb=$(stat -c %s "$DATADIR/pocketdb/main.sqlite3" 2>/dev/null || echo NA)
     conns=$(rpc getconnectioncount)
     stats=$(awk '
       /WAL checkpoint \((cap|close)\) completed/ { ck++; if (match($0, /copied [0-9]+ of [0-9]+ frames/)) { s = substr($0, RSTART + 7, RLENGTH - 11); split(s, a, " of "); ckf += a[1] } }
@@ -72,7 +80,7 @@ for i in $(seq 1 "$SAMPLES"); do
     else
         rate="?"
     fi
-    echo "$(date -u +%FT%TZ) h=${h:-?} blk_per_min=$rate rss_mb=${rss:-?} wal_bytes=$wal pocketdb_bytes=${dbsz:-?} conns=${conns:-?} cap_ckpt=$cap cap_busy=$cap_busy cap_frames=$cap_frames pre_frames=$pre_frames" >> "$OUT"
+    echo "$(date -u +%FT%TZ) h=${h:-?} blk_per_min=$rate rss_mb=${rss:-?} wal_bytes=$wal pocketdb_bytes=${dbsz:-?} conns=${conns:-?} cap_ckpt=$cap cap_busy=$cap_busy cap_frames=$cap_frames pre_frames=$pre_frames wal_all_bytes=${walall:-NA} web_wal_bytes=${webwal:-NA} web_db_bytes=${webdb:-NA} main_db_bytes=${maindb:-NA}" >> "$OUT"
     if [ -n "$h" ]; then prev_h="$h"; fi
     prev_t=$now
 done

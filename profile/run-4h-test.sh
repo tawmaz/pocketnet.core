@@ -147,8 +147,23 @@ run_scenario() {
 }
 
 # --- Scenarios (same conditions: fresh datadir, local peer alongside internet, 4h window) ---
-# SCENARIOS can be overridden (e.g. "phase2") to re-run only the missing scenario.
-SCENARIOS="${SCENARIOS:-baseline phase1 phase2}"
+# Selection is explicit and validated *before* anything is launched. This used to
+# default to "baseline phase1 phase2" from the environment alone, so on
+# 2026-12-15 a stray `./run-4h-test.sh badscenario` (positional args are not how
+# this script selects) wiped the test datadir and started `baseline` on the
+# 0.22.21 binary, which only stopped when it was noticed 4 minutes later.
+SCENARIOS="${*:-${SCENARIOS:-}}"
+declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tip-defaults]=1)
+if [ -z "${SCENARIOS//[[:space:]]/}" ]; then
+    echo "ERROR: no scenario named. Pass names as arguments (./run-4h-test.sh tipweb) or set SCENARIOS." >&2
+    exit 1
+fi
+for scenario in $SCENARIOS; do
+    if [ -z "${KNOWN_SCENARIOS[$scenario]:-}" ]; then
+        echo "ERROR: unknown scenario '$scenario'. Known: ${!KNOWN_SCENARIOS[*]}" >&2
+        exit 1
+    fi
+done
 
 for scenario in $SCENARIOS; do
     case "$scenario" in
@@ -179,6 +194,18 @@ for scenario in $SCENARIOS; do
             # growth), because the mainnet 4 h window is the only A/B here whose
             # throughput metric is valid.
             run_scenario "tipflush" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -sqlwalflush=2 -sqlwalflushcap=16 -sqlflushcachesize=32"
+            ;;
+        tipweb)
+            # 2026-12-15: prices S1. Same frozen December binary, identical flags
+            # to `tip`, with only -webpauseibd=0, i.e. the web indexer runs
+            # inline during IBD the way it did for the Dec-4 phase2 row.
+            #   tip - tipweb        = S1's share of the December win
+            #   tipweb - phase2     = the December code work with the web worker
+            #                         back inside the measured window
+            # The webpp worker costs two cs_main acquisitions and one WAL fsync
+            # per height (WebPostProcessing.cpp), so this leg is also the first
+            # mainnet evidence of what that worker costs at 70+ blk/s.
+            run_scenario "tipweb" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -webpauseibd=0"
             ;;
         tip-defaults)
             # Same December build, out-of-the-box pragmas (no -sqlsync /
