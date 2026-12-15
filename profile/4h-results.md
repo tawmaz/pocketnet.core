@@ -195,8 +195,9 @@ checkpoint 5.62 s → 3.91 s) and keeps `busy` at 0 while doing it. It does **no
 raise throughput by more than the noise: +3.8% on blk/s, which the ±7% rule
 calls flat. So the WAL cap checkpoint, though expensive (over a quarter of the
 wall clock in *both* legs), is not the binding constraint at 76–79 blk/s —
-something else is, and the December run had no `-debug=bench` split to say what
-(see the "not measured" list in section 6).
+something else is, and neither leg ran with `-debug=bench`, so there is no
+mainnet accept-path split to say what (see "Not measured in the December run"
+below).
 
 **Decision: `-sqlwalflush` stays default 0.** The mechanism works, but paying
 ~430 GB of extra background WAL copying per 4 h for a statistically flat blk/s
