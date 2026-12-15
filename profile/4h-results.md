@@ -65,6 +65,32 @@ No scenario recorded any errors, deaths, or startup failures (`died=0` on all th
 - Keep `-sqlcachesize=512` alongside `-sqlsync=normal` at launch; for nodes that restart frequently, evaluate a smaller cache (the 512 MB cache is oversized until warm).
 - The Phase 3 report in `profile/report.md` documents the older warm-cache comparison and still holds for that scenario.
 
+### December update (December 14 re-run, `rev2`/`972b0098` build)
+
+Headlines, with the confounds in the December section below read against them:
+
+- **Mainnet cold sync, same protocol, 4 h from genesis: 32.40 blk/s (Dec-4
+  `phase2`) → 76.37 blk/s** (raw, +135.7%). On matched height — time to reach
+  `phase2`'s finishing 466,938 — it is **2.22x** (6,484 s vs 14,409 s).
+- **The background WAL flusher is not a win at mainnet rates.** `tipflush`
+  (flusher on) vs `tip` (off): 79.29 vs 76.37 blk/s, +3.8%, inside the ±7%
+  noise band. The mechanism works (critical-path checkpoint time falls from
+  36.6% to 26.5% of the window) and costs ~430 GB of extra background WAL
+  copying per 4 h. `-sqlwalflush` stays default 0.
+- **The measured cost centre is now the WAL cap checkpoint itself:** 936
+  TRUNCATE checkpoints, 5,264.7 s, 36.6% of the `tip` window (26.5% with the
+  flusher on). `busy` was 0 in both legs, so the checkpoint mutex is doing its
+  job — the remaining cost is the checkpoint work, not contention. Next lever:
+  `-sqlwalcap` sizing and moving the truncation off the commit path entirely,
+  not more background preflushing.
+- Phase 2's nested outer-transaction batching (`8e7bf89e`) is still in the tree
+  and still in these rows (`OuterTransaction` in `BaseRepository.h`,
+  `ChainPostProcessing.cpp`, `WebPostProcessing.cpp`); S6a (`2ce96890`) changed
+  the *webpp* height shape from one outer transaction to a read phase + scoped
+  write phase. The plan item about reconciling `8e7bf89e`'s sign with the older
+  warm-cache regression report (`profile/report.md`) is **still open** — the
+  December rows do not settle it.
+
 ---
 
 # December 14 re-run — `rev2` build, same protocol
@@ -92,10 +118,11 @@ compiled can be mistaken for what was measured):
 | Scenario | Start height | Final height | Blocks | Window | Avg rate |
 |---|---|---|---|---|---|
 | **tip** (December, flusher off) | 240 | **1,103,961** | +1,103,721 | 18:05:43 → 22:06:35 (14,452 s ≈ 4.01 h) | **76.37 blk/s** |
-| **tipflush** (December, flusher on) | 2,611 | *TBD* | *TBD* | 22:07:56 → ~02:08Z | *TBD blk/s* |
+| **tipflush** (December, flusher on) | 2,612 | **1,145,001** | +1,142,389 | 22:07:56 → 02:08:03 (14,407 s ≈ 4.00 h) | **79.29 blk/s** |
 
-`died=0` on the `tip` row; the harness stopped it at the window end and started
-`tipflush` on a freshly wiped datadir at 22:06:56.
+`died=0` on both December rows; the harness stopped `tip` at the window end and
+started `tipflush` on a freshly wiped datadir at 22:06:56, then stopped
+`tipflush` at its own window end (02:08:03) and exited.
 
 **Versus `phase2` (466,938 blocks / 32.40 blk/s):** **+135.7%** on the raw
 4 h numbers (76.37 vs 32.40 blk/s), i.e. **2.36x** the blocks in the same
@@ -138,6 +165,47 @@ activity dip in the mid range, so block *weight*, not block *count*, probably
 explains it; the run has no `-debug=bench` data to prove that (see the note at
 the end of section 6), and the peer mix also changes hour to hour.
 
+### `tipflush` row, WAL and flusher evidence
+
+Same binary, same flags, only the `-sqlwalflush=600 -sqlwalpoint=512` triple
+added, same 4 h window, fresh datadir. This pair isolates the flusher and
+nothing else. Numbers from `profile/4h/tipflush.stdout` (the harness's tee'd
+log, which carries the whole run's checkpoint lines plus the close-time
+counters) and `profile/4h/tipflush.debug.log.gz` (the run's `debug.log`, copied
+out at 02:20Z before the next leg wipes the datadir; `tip`'s own `debug.log` was
+lost to the 22:06:56 wipe, but `tip.stdout` survived, which is what makes this
+table possible at all).
+
+| | `tip` (flusher off) | `tipflush` (flusher on) |
+|---|---|---|
+| blocks / rate | +1,103,721, 76.37 blk/s | +1,142,389, 79.29 blk/s (**+3.8%**, inside the ±7% band) |
+| close-time `WAL checkpoint stats` — Chain write handle | cap attempts=936, busy=0, skipped=0, preflush 0 | cap attempts=976, busy=0, **skipped=388**, preflush 0 |
+| close-time `WAL checkpoint stats` — flusher connection | none (no flusher) | cap attempts=0, preflush cycles=4492, **copied=105,014,528 frames** |
+| commit-path cap checkpoints, measured duration | **936 checkpoints, 5,264.7 s = 36.6% of the window**, mean 5.62 s, max 37.3 s | **976 checkpoints, 3,819.1 s = 26.5% of the window**, mean 3.91 s, max 44.0 s |
+| background flush work (off the critical path) | 0 | 3,765 flushes, 2,362.5 s total, mean 0.63 s; ~430 GB of WAL frame copies |
+| WAL high-water (watcher, all `*-wal` files) | 496 MiB | 1,007 MiB |
+| RSS peak | 3,546 MB | 3,415 MB |
+| pocketdb footprint at stop | not captured (datadir wiped) | 5.4 GB: `main.sqlite3` 5.79 GB (apparent), `web.sqlite3` 114 KB, no `-wal` left (clean shutdown truncated them) |
+| `database is locked` / `payload reconstruct FAILED` / `BLOCK_INCOMPLETE` in the run log | 0 / 0 / 0 | 0 / 0 / 0 |
+| connections | 8–11 all window, LAN peer present | 11 at stop, LAN peer present |
+
+Reading: the flusher does what it was built to do — it moves ~1,446 s
+(10 percentage points) of checkpoint work off the block-accept path (mean cap
+checkpoint 5.62 s → 3.91 s) and keeps `busy` at 0 while doing it. It does **not**
+raise throughput by more than the noise: +3.8% on blk/s, which the ±7% rule
+calls flat. So the WAL cap checkpoint, though expensive (over a quarter of the
+wall clock in *both* legs), is not the binding constraint at 76–79 blk/s —
+something else is, and the December run had no `-debug=bench` split to say what
+(see the "not measured" list in section 6).
+
+**Decision: `-sqlwalflush` stays default 0.** The mechanism works, but paying
+~430 GB of extra background WAL copying per 4 h for a statistically flat blk/s
+gain is not worth the disk wear and I/O headroom. The follow-up lever this run
+*does* justify is the cap itself: 976 TRUNCATE checkpoints still cost 26.5% of
+the window with the flusher on, so `-sqlwalcap` sizing (RAM) and/or letting the
+flusher own the truncation so the commit path never calls it are the next
+experiments — not the flusher's current background-preflush form.
+
 ### `tip` row, resource and WAL evidence
 
 From `profile/4h/tip.watch.log` (47 samples, every 300 s) and
@@ -147,10 +215,11 @@ From `profile/4h/tip.watch.log` (47 samples, every 300 s) and
 |---|---|
 | RSS peak | 3,546 MB (plateau from ~h=1.05 M upward; 1.7 GB at h=42k) |
 | WAL peak | 519,985,232 B = 496 MiB — **inside the 512 MB `-sqlwalcap`**, and the WAL returned to a few hundred bytes after each truncation |
-| pocketdb size | 5.34 GB at h=1,095,976 (vs 57 MB at h=42k) |
-| cap checkpoints observed | 918 by the last sample (22:00), **`cap_busy=0` in every sample** |
+| pocketdb size | 57 MB at h=42k; not captured at the stop — the 5.34 GB figure first written in this row was taken at 01:10Z, by which time the `tip` datadir had already been wiped and `tipflush` was running, so it belongs to `tipflush` mid-run, not to this row |
+| cap checkpoints observed | 918 by the last watcher sample (22:00), **`cap_busy=0` in every sample**; the authoritative close-time line is below |
 | connections | 8–11 the whole window, never 0; 11 at the end; LAN peer `192.168.1.20:37070` present in `getpeerinfo` |
-| close-time `WAL checkpoint stats` lines | **not available**: the harness wipes the datadir for the next scenario (`rm -rf /root/.pocketcoin-test` at 22:06:56), which deletes the run's `debug.log`. The watcher's running tallies above are what survived. (`tipflush`'s debug log *will* survive, because it is the last scenario - copy it out before anything else touches it.) |
+| close-time `WAL checkpoint stats` line | recovered from `profile/4h/tip.stdout` (the harness's tee'd stdout survived the datadir wipe; only `debug.log` did not): `cap attempts=936 busy=0 skipped=0, preflush cycles=0 copied=0 frames` |
+| per-checkpoint cap cost, summed from `tip.stdout` | 936 checkpoints, **5,264.7 s = 36.6% of the window**, mean 5.62 s, max 37.32 s — the single largest measured cost in the run |
 
 The `tipflush` row is read against this `tip` row with the same ±7% rule; that
 pair isolates exactly the `-sqlwalflush` triple, nothing else.
@@ -185,3 +254,39 @@ because they move the same levers:
   16 cap checkpoints, **0 busy**. Early-mainnet blocks are near-empty, so the
   first hour's blk/min is not representative of the 4 h average — the Dec-4 rows
   show the same shape.
+- **Mining these logs, mind the file names**: this build has exactly two
+  PocketDb files, `pocketdb/main.sqlite3` and `pocketdb/web.sqlite3`
+  (`grep -oE "[a-z_]+\.(db|sqlite3)" profile/4h/tipflush.debug.log.gz` returns
+  only those two). There is no `chain.db` / `tx.db` in this tree, so any
+  per-file WAL table naming those files is wrong — the watcher's `walmax` column
+  is a `du` over all `*-wal` files in the datadir and is a *sum*, not a per-file
+  figure. Two write handles can each sit near the 512 MB cap at once, which is
+  why `tipflush` peaks at 1,007 MiB while `tip` peaks at 496 MiB.
+- The close-time `PocketDb: WAL checkpoint stats (<folder>)` line prints the
+  **folder**, not the file, and two handles print it (the flusher's own
+  connection and the Chain write handle). They are distinguishable only by
+  their counters: the flusher's line has the `preflush cycles=` numbers, the
+  Chain line has the `cap attempts=`/`skipped=` numbers. A cheap follow-up is to
+  add `m_file_path` to that line so it stops needing inference.
+
+## Not measured in the December run (next session's starting list)
+
+- `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned
+  in `profile/run-4h-test.sh`; it would separate the pragma win from the code
+  win at mainnet rates.
+- The `-webpauseibd=0` A/B on mainnet, which is the only way to price S1's
+  web-pause contribution to the 2.22x.
+- Any `-debug=bench` split on mainnet: both legs ran **without** it, so there is
+  no mainnet accept-path breakdown. The testnet-only split
+  (`profile/leg_stages.py`, `profile/leg_acceptfit.py`:
+  `ms/blk = 24.6 + 2.764 × payload_tx`) is the best available shape model and
+  has not been checked against mainnet block mix.
+- PREPOP (`POCKETDB_INSERT_PREPOP`) / rowid-writer bench: never run. This was the
+  plan's top lever (per-tx insert cost 2.76 ms × 1.67 M tx ≈ 77 min of a
+  115-min testnet window) and it is still unquantified.
+- E4 step 0 counters (`payload_reconstruct_attempted/_ok/_cached`,
+  `payload_rowids_injected`) — the spec is written, not implemented.
+- S6b (the second half of the webpp split).
+- Steady state / warm cache: both legs are cold-start 4 h windows from genesis,
+  as in December. No restart-after-sync measurement.
+

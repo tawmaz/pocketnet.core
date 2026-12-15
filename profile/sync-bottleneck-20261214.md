@@ -1012,8 +1012,12 @@ covers the out-of-the-box comparison.
 **76.37 blk/s** vs `phase2`'s 32.40 blk/s (**+135.7%**), well past the "win"
 threshold, so the "investigate `-sqlwalcap=0`" branch is off the table. WAL
 stayed inside the cap (peak 496 MiB against `-sqlwalcap=512`), 918 cap
-checkpoints with `cap_busy=0` in every sample, RSS peak 3,546 MB, pocketdb
-5.34 GB at h≈1.096 M, 8-11 connections the whole window with the LAN peer up.
+checkpoints by the last watcher sample with `cap_busy=0` in every sample
+(the authoritative close-time line in `profile/4h/tip.stdout` says 936 cap
+attempts, 0 busy), RSS peak 3,546 MB, 8-11 connections the whole window with
+the LAN peer up. (The pocketdb footprint for this row was never captured — the
+5.34 GB figure first written here was sampled at 01:10Z, after the datadir had
+been wiped for `tipflush`, so it belongs to the second leg.)
 Two readings that matter more than the headline:
 
 1. **The like-for-like number is 2.22x, not 2.36x.** `tip` reached `phase2`'s
@@ -1029,3 +1033,37 @@ Two readings that matter more than the headline:
    `-webpauseibd=0`, next window. Also still open: the December rate is not
    monotonic in height (58 blk/s over 250k-500k vs 123 blk/s over 750k-1.0 M),
    and the rows carry no `-debug=bench` split to explain it.
+
+**M4 second row — `tipflush`, complete 02:08:03Z, and the flusher verdict.**
+Same binary (`bin/pocketcoind-tip`, sha1 `f86e0f00`), same flags plus
+`-sqlwalflush=600 -sqlwalpoint=512`, fresh datadir, 14,407 s, height
+**1,145,001** = **79.29 blk/s**, **+3.8% over `tip`** — flat under the ±7% rule.
+The close-time counters (both legs print them; `tip`'s survived in
+`profile/4h/tip.stdout` even though its `debug.log` was wiped, and `tipflush`'s
+`debug.log` is archived at `profile/4h/tipflush.debug.log.gz`):
+
+| | `tip` | `tipflush` |
+|---|---|---|
+| Chain handle | cap attempts=936 busy=0 skipped=0 | cap attempts=976 busy=0 **skipped=388** |
+| flusher connection | — | preflush cycles=4492, **copied=105,014,528 frames** |
+| commit-path TRUNCATE, summed | 936 events, **5,264.7 s = 36.6% of window**, mean 5.62 s, max 37.3 s | 976 events, **3,819.1 s = 26.5%**, mean 3.91 s, max 44.0 s |
+| background flush work | 0 | 3,765 flushes, 2,362.5 s, mean 0.63 s |
+| WAL high-water / RSS peak | 496 MiB / 3,546 MB | 1,007 MiB / 3,415 MB |
+| `database is locked` / `payload reconstruct FAILED` / `BLOCK_INCOMPLETE` | 0/0/0 | 0/0/0 |
+
+So M4's mechanism half passed on mainnet too — the flusher takes ~10 points of
+wall clock off the block-accept path — and M4's throughput half says it does not
+matter: +3.8% is noise, and the price is ~430 GB of extra WAL copying per 4 h.
+**`-sqlwalflush` stays default 0.** The finding worth acting on is instead that
+the cap checkpoint itself is the largest single cost in mainnet IBD (a third of
+the wall clock off, a quarter on), with contention fully gone (`busy=0`,
+388 skips handled by the mutex). Next levers, in order: `-sqlwalcap` sizing,
+then moving the TRUNCATE out of the commit path so only a background actor pays
+it, then the still-unmeasured PREPOP/insert-batch work.
+
+**Not measured in December** (full list at the end of `profile/4h-results.md`):
+`tip-defaults`, the `-webpauseibd=0` A/B, any `-debug=bench` mainnet split,
+PREPOP (`POCKETDB_INSERT_PREPOP`), E4 step 0 counters, S6b, warm-cache steady
+state. The December binaries are frozen (`bin/pocketcoind-tip`,
+`bin/pocketcoin-cli-tip`) and the tree has moved on since (`972b0098` + comment
+edits), so a leg that wants "the current tree" must rebuild first.
