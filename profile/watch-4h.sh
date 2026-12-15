@@ -66,6 +66,20 @@ for i in $(seq 1 "$SAMPLES"); do
     webdb=$(stat -c %s "$DATADIR/pocketdb/web.sqlite3" 2>/dev/null || echo NA)
     maindb=$(stat -c %s "$DATADIR/pocketdb/main.sqlite3" 2>/dev/null || echo NA)
     conns=$(rpc getconnectioncount)
+    # Web indexer cursor and lag. The worker exposes no RPC, but web.sqlite3's
+    # System table carries it (LastBlock), and it is read-only so it is safe to
+    # sample while the node runs. On 2026-12-15 this was the measurement that
+    # showed the reporting index 825,300 heights behind a syncing node - a number
+    # nothing else on the node could see.
+    webcur=$(python3 -c "
+import sqlite3
+try:
+    c = sqlite3.connect('file:$DATADIR/pocketdb/web.sqlite3?mode=ro', uri=True)
+    print(c.execute(\"select Value from System where Key='LastBlock'\").fetchone()[0]); c.close()
+except Exception:
+    print('NA')
+" 2>/dev/null)
+    if [ "$webcur" != "NA" ] && [ -n "$h" ]; then weblag=$(( h - webcur )); else weblag=NA; fi
     stats=$(awk '
       /WAL checkpoint \((cap|close)\) completed/ { ck++; if (match($0, /copied [0-9]+ of [0-9]+ frames/)) { s = substr($0, RSTART + 7, RLENGTH - 11); split(s, a, " of "); ckf += a[1] } }
       /WAL checkpoint \((cap|close)\) busy/ { ckb++ }
@@ -80,7 +94,7 @@ for i in $(seq 1 "$SAMPLES"); do
     else
         rate="?"
     fi
-    echo "$(date -u +%FT%TZ) h=${h:-?} blk_per_min=$rate rss_mb=${rss:-?} wal_bytes=$wal pocketdb_bytes=${dbsz:-?} conns=${conns:-?} cap_ckpt=$cap cap_busy=$cap_busy cap_frames=$cap_frames pre_frames=$pre_frames wal_all_bytes=${walall:-NA} web_wal_bytes=${webwal:-NA} web_db_bytes=${webdb:-NA} main_db_bytes=${maindb:-NA}" >> "$OUT"
+    echo "$(date -u +%FT%TZ) h=${h:-?} blk_per_min=$rate rss_mb=${rss:-?} wal_bytes=$wal pocketdb_bytes=${dbsz:-?} conns=${conns:-?} cap_ckpt=$cap cap_busy=$cap_busy cap_frames=$cap_frames pre_frames=$pre_frames web_cursor=${webcur:-NA} web_lag=${weblag:-NA} wal_all_bytes=${walall:-NA} web_wal_bytes=${webwal:-NA} web_db_bytes=${webdb:-NA} main_db_bytes=${maindb:-NA}" >> "$OUT"
     if [ -n "$h" ]; then prev_h="$h"; fi
     prev_t=$now
 done

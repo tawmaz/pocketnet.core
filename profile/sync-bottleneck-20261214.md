@@ -1283,9 +1283,42 @@ not this worker's cost.
    zero pause lines, zero `chain changed ... retrying`, zero exceptions.
 
 The lag was previously unmeasurable because nothing exposed the cursor. It does:
-`web.sqlite3`'s `System` table (`LastBlock`) — one `select` away, which is also
-the cheap "lag counter" this plan has been asking for. Every future leg should
-sample it.
+`web.sqlite3`'s `System` table (`Key`/`Value`, row `LastBlock`) — one `select`
+away, which is also the cheap "lag counter" this plan has been asking for.
+`profile/watch-4h.sh` now samples it as `web_cursor` / `web_lag` on every sample.
+
+### Correction: 12 heights/s was starvation, not the worker's ceiling
+
+The ~19 h catch-up estimate above assumed the 12 heights/s seen during IBD
+persisted. It does not. Measured with the sync path removed entirely — same
+datadir, node up with `-maxconnections=0` so the chain is frozen, worker
+grinding its backlog with nothing else on the box:
+
+**313,595 → 347,888 over 300 s = 114.3 heights/s**, stable across the window
+(353,371 at stop).
+
+So the worker runs **9.5x faster with the machine to itself**. Consequences:
+
+- The 825,300-height backlog clears in **~2.0 h** after IBD, not 19 h. A fresh
+  node using the default pause lands on a ~1.1 M-height backlog: **~2.7 h**.
+  Alarming-sounding, but not a crisis.
+- During IBD the worker gets **~10% of its isolated throughput**. That is the
+  parallelism finding: the one component that is embarrassingly parallel — no
+  `cs_main` writer, no single-writer constraint on the web file, independent
+  rows — is the one being starved by the sync path.
+- It also explains why running it inline costs only 5.8% (`tipweb`): a thread
+  running at a tenth of its rate cannot slow much else down. The pause is
+  protecting the sync path from a worker that is already mostly waiting.
+- And it removes the last argument for S6b: the worker is not busy doing the
+  work, it is waiting for something. Moving the data does not fix waiting.
+
+Open question, now the interesting one: **what is it waiting for?** CPU
+starvation against the script-check workers, I/O against `main.sqlite3`, or the
+two `cs_main` acquisitions per height. `ProcessNextHeight` was only 30% busy
+during the sync leg, which argues against CPU-bound-inside-the-function and for
+scheduling or I/O. Settling it needs a measurement the current build cannot give
+(no per-stage wall-clock outside the timers), so it is a code-change prerequisite,
+not an experiment.
 
 ### What this means for the parallelism question
 
