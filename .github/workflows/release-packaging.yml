@@ -112,14 +112,17 @@ jobs:
           docker run --rm -v "$PWD":/source -w /source ubuntu:20.04 /bin/bash -ec '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -q
+            # ca-certificates is only a Recommends of curl on focal and we pass
+            # --no-install-recommends, so install it explicitly or every HTTPS
+            # download in depends fails with curl error 77 (no CA bundle).
             apt-get install -y -q --no-install-recommends \
-              git build-essential libtool autotools-dev automake pkg-config bsdmainutils python3 \
+              ca-certificates git build-essential libtool autotools-dev automake pkg-config bsdmainutils python3 \
               libprotobuf-dev protobuf-compiler curl bison byacc
 
             git config --global --add safe.directory /source
 
             if [ ! -d "depends/x86_64-pc-linux-gnu" ] || [ -z "$(ls -A depends/x86_64-pc-linux-gnu)" ]; then
-              cd depends && make HOST=x86_64-pc-linux-gnu -j"$(nproc)" && cd ..
+              make -C depends HOST=x86_64-pc-linux-gnu -j"$(nproc)"
             fi
 
             ./autogen.sh
@@ -188,14 +191,17 @@ jobs:
           docker run --rm -v "$PWD":/source -w /source ubuntu:20.04 /bin/bash -ec '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -q
+            # ca-certificates is only a Recommends of curl on focal and we pass
+            # --no-install-recommends, so install it explicitly or every HTTPS
+            # download in depends fails with curl error 77 (no CA bundle).
             apt-get install -y -q --no-install-recommends \
-              git curl build-essential libtool autotools-dev automake pkg-config nsis g++-mingw-w64-x86-64
+              ca-certificates git curl build-essential libtool autotools-dev automake pkg-config nsis g++-mingw-w64-x86-64
             update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
             git config --global --add safe.directory /source
 
             if [ ! -d "depends/x86_64-w64-mingw32" ] || [ -z "$(ls -A depends/x86_64-w64-mingw32)" ]; then
-              cd depends && make HOST=x86_64-w64-mingw32 -j"$(nproc)" && cd ..
+              make -C depends HOST=x86_64-w64-mingw32 -j"$(nproc)"
             fi
 
             ./autogen.sh

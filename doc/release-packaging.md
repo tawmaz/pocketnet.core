@@ -148,6 +148,22 @@ Re-running with an existing tag replaces that release.
   Boost.Asio API and is tested against brew boost 1.92 in `ci.yml`; depends pins
   **1.81.0**. The migration uses version-conditional helpers, so 1.81 should
   compile, but if a build job fails in websocket code, look there first.
+* **Dead boost download host (fixed here)**: `depends/packages/boost.mk` pointed
+  at `boostorg.jfrog.io`, which JFrog deactivated (302 →
+  `landing.jfrog.com/reactivate-server`). Repointed to `archives.boost.io`,
+  verified to serve a byte-identical `boost_1_81_0.tar.bz2` (sha256 `71feeed9…`
+  matches). This breaks *any* current depends build, upstream's `build.yml`
+  included.
+* **CA bundle in the build container (fixed here)**: the docker steps use
+  `--no-install-recommends`, and `ca-certificates` is only a *Recommends* of
+  `curl` on focal — so it was skipped and every HTTPS download in depends failed
+  with `curl: (77)`. `ca-certificates` is now installed explicitly.
+* **depends invocation**: the docker steps use `make -C depends …` rather than
+  upstream's `cd depends && make … && cd ..`. The `&&`-list form does **not**
+  abort under `set -e` when `make` fails (make is not the last command in the
+  list), so the script stayed in `depends/` and the next `./autogen.sh` failed
+  with a misleading "No such file or directory" (exit 127). `make -C depends`
+  keeps the CWD clean and fails fast.
 * **mingw link flags**: upstream's recipe (no `LIBS=-lbcrypt`) built the 0.22.21
   release in the same `ubuntu:20.04` container; `ci.yml` only needs `-lbcrypt`
   on newer mingw-w64 headers. If the windows link fails on `BCrypt*` symbols,
