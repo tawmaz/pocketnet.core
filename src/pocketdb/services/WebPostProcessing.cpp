@@ -161,28 +161,51 @@ namespace PocketServices
             // before phase 2 starts and again before the phase-2 commit:
             // any reorg completing in between aborts the height (nothing
             // is written, the cursor stays behind, the height is re-run).
+            // Timers for the regions that had none. Measured on 2026-12-15
+            // (tipwebbench): the six instrumented statements accounted for 4.51 s
+            // of this function's 546.62 s, so 99.2% of the worker's in-function
+            // time - 25.1 ms of a 25.3 ms mean per height - was invisible. That
+            // region holds the cs_main-touching identity checks, the barteron
+            // upserts (which read Chain/Transactions out of main per height) and
+            // the write-phase commit, i.e. exactly the parts an S6b hand-off ring
+            // would change. Without these lines that question cannot be answered.
+            int64_t nTimeP1 = GetTimeMicros();
             const uint256 activeHash = ChainActive()[currHeight]->GetBlockHash();
+            int64_t nTimeP2 = GetTimeMicros();
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Pin identity): %.2fms\n", 0.001 * (double)(nTimeP2 - nTimeP1));
 
             vector<WebTag> contentTags;
             vector<WebContent> contentList;
 
             {
+                int64_t nTimeR1 = GetTimeMicros();
                 PocketDb::OuterTransaction readTx(*sqliteDbInst);
+                int64_t nTimeR2 = GetTimeMicros();
 
                 contentTags = SelectTags(currHeight);
                 contentList = SelectSearchContent(currHeight);
 
                 readTx.Commit();
+                int64_t nTimeR3 = GetTimeMicros();
+                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Read txn open): %.2fms\n", 0.001 * (double)(nTimeR2 - nTimeR1));
+                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Read txn commit): %.2fms\n", 0.001 * (double)(nTimeR3 - nTimeR2));
             }
 
-            if (ChainActive()[currHeight]->GetBlockHash() != activeHash) {
+            int64_t nTimeC1 = GetTimeMicros();
+            const bool readPhaseStable = ChainActive()[currHeight]->GetBlockHash() == activeHash;
+            int64_t nTimeC2 = GetTimeMicros();
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Recheck after read): %.2fms\n", 0.001 * (double)(nTimeC2 - nTimeC1));
+            if (!readPhaseStable) {
                 LogPrintf("WebPostProcessor: chain changed at height %d during read phase, retrying\n", currHeight);
                 return false;
             }
 
             // Nested repository calls join this outer transaction, so a height
             // still costs exactly one web commit (one fsync).
+            int64_t nTimeO1 = GetTimeMicros();
             PocketDb::OuterTransaction writeTx(*sqliteDbInst);
+            int64_t nTimeO2 = GetTimeMicros();
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Write txn open): %.2fms\n", 0.001 * (double)(nTimeO2 - nTimeO1));
 
             if (!contentTags.empty()) {
                 int64_t nTimeW1 = GetTimeMicros();
@@ -198,8 +221,15 @@ namespace PocketServices
                 LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
             }
 
+            int64_t nTimeB1 = GetTimeMicros();
             webRepoInst->UpsertBarteronAccounts(currHeight);
             webRepoInst->UpsertBarteronOffers(currHeight);
+            int64_t nTimeB2 = GetTimeMicros();
+            // Both of these read Chain/Transactions out of main for this height
+            // (WebRepository.cpp:420+), so this is the second main-read site in
+            // the height - the first being the two Selects above - and neither
+            // was instrumented before.
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Barteron upserts): %.2fms\n", 0.001 * (double)(nTimeB2 - nTimeB1));
 
             int period = 60;
             if (gArgs.GetChainName() == CBaseChainParams::REGTEST)
@@ -215,17 +245,29 @@ namespace PocketServices
                 LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (CollectAccountStatistic): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
             }
 
+            int64_t nTimeS1 = GetTimeMicros();
             webRepoInst->SetCurrentHeight(currHeight);
+            int64_t nTimeS2 = GetTimeMicros();
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (SetCurrentHeight): %.2fms\n", 0.001 * (double)(nTimeS2 - nTimeS1));
 
             // Reorg completing while the writes were running: discard the
             // height (the destructor rolls the transaction back; the cursor
             // advance is inside it, so nothing partial survives).
-            if (ChainActive()[currHeight]->GetBlockHash() != activeHash) {
+            int64_t nTimeC3 = GetTimeMicros();
+            const bool writePhaseStable = ChainActive()[currHeight]->GetBlockHash() == activeHash;
+            int64_t nTimeC4 = GetTimeMicros();
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Recheck after write): %.2fms\n", 0.001 * (double)(nTimeC4 - nTimeC3));
+            if (!writePhaseStable) {
                 LogPrintf("WebPostProcessor: chain changed at height %d during write phase, retrying\n", currHeight);
                 return false;
             }
 
+            int64_t nTimeK1 = GetTimeMicros();
             writeTx.Commit();
+            int64_t nTimeK2 = GetTimeMicros();
+            // The one fsync per height. If this dominates, the fix is batching
+            // several heights per commit, not moving the data.
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Write commit): %.2fms\n", 0.001 * (double)(nTimeK2 - nTimeK1));
 
             int64_t nTime4 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms\n", 0.001 * (double)(nTime4 - nTime1));
