@@ -1121,3 +1121,33 @@ verdict. Tags on `tawmaz/syncing_performance_optimization`: `rev1` → `445f7f2a
 **Standing correction**: testnet blk/min A/B is void (one live peer, 150-190
 blk/min); judge testnet legs by counters. The mainnet 4 h pair is the only
 throughput-valid experiment, and it is now complete.
+
+**M4 third row — `tipweb`, complete 06:53:33Z: the S1 attribution.** Same frozen
+binary, `tip`'s flag line plus `-webpauseibd=0`, so the web indexer ran through
+every height inside the window (zero `pausing web indexing` lines,
+`web.sqlite3` 192 KB → 61.5 MB). Window 02:53:02Z → 06:53:24Z, 14,422 s,
+height **1,039,645** = **71.95 blk/s**, `died=0`.
+
+- **−5.8% vs `tip` (76.37), inside the ±7% neutral band**, and **2.16x** vs
+  `phase2` on matched height (≈6,657 s to 466,938, interpolated between the
+  +6,609 s and +6,909 s heartbeats) against `tip`'s 2.22x and `phase2`'s 1.00x.
+  So the 2.2x is the write path: deferring `web.*` out of the IBD window is worth
+  a few percent, not the headline.
+- The inline worker is not free, it just is not free in blk/s. **568 of 1,343 cap
+  attempts (42%) degraded**: `truncate ret=5 (database is locked), passive ret=0
+  (not an error), copied 130321 of 130321 frames, wal 536922552 -> 536922552` —
+  the webpp write transaction holds the database, so TRUNCATE fails and the
+  commit path settles for a passive checkpoint that does not truncate. The WAL
+  peaked at **553 MiB against a 512 MB cap** and parked near 537 MB, i.e. the cap
+  stopped being enforced; measured cap cost fell to 15.5% of the window only
+  because fewer truncates completed. `busy=0`, which `tip` and `tipflush` both
+  achieved, is unattainable with a second writer in the file. This is the S2/S6a
+  contention story at a different layer, and it is the reason not to read −5.8%
+  as "the worker is free".
+- Unmeasured: the worker's lag. No RPC exposes the cursor and the worker logs
+  nothing while running (two `WebPostProcessor` lines in 4 h), so "it kept up"
+  rests on `web_db_bytes` growing steadily with no plateau. A cursor-vs-tip
+  counter is a cheap prerequisite for any catch-up-after-sync claim.
+
+Full write-up with the decision rule that was registered before launch:
+`profile/4h-results.md` (`tipweb` section).

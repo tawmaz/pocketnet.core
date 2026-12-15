@@ -72,6 +72,14 @@ Headlines, with the confounds in the December section below read against them:
 - **Mainnet cold sync, same protocol, 4 h from genesis: 32.40 blk/s (Dec-4
   `phase2`) → 76.37 blk/s** (raw, +135.7%). On matched height — time to reach
   `phase2`'s finishing 466,938 — it is **2.22x** (6,484 s vs 14,409 s).
+- **That win is the write path, not the S1 web pause.** `tipweb` ran the same
+  build with `-webpauseibd=0`, so the web indexer ground through every height
+  inside the window: **71.95 blk/s (−5.8%, inside ±7%)** and **2.16x** matched
+  height. Deferring `web.*` buys a few percent, not the 2.2x. What the inline
+  worker does cost is WAL headroom: 42% of cap checkpoints degraded to
+  `passive ret=0` because the webpp write transaction holds the database
+  (`truncate ret=5, database is locked`), the WAL peaked at 553 MiB against a
+  512 MB cap, and `busy=0` is unattainable with a second writer in the file.
 - **The background WAL flusher is not a win at mainnet rates.** `tipflush`
   (flusher on) vs `tip` (off): 79.29 vs 76.37 blk/s, +3.8%, inside the ±7%
   noise band. The mechanism works (critical-path checkpoint time falls from
@@ -119,6 +127,7 @@ compiled can be mistaken for what was measured):
 |---|---|---|---|---|---|
 | **tip** (December, flusher off) | 240 | **1,103,961** | +1,103,721 | 18:05:43 → 22:06:35 (14,452 s ≈ 4.01 h) | **76.37 blk/s** |
 | **tipflush** (December, flusher on) | 2,612 | **1,145,001** | +1,142,389 | 22:07:56 → 02:08:03 (14,407 s ≈ 4.00 h) | **79.29 blk/s** |
+| **tipweb** (December, web worker inline during IBD) | 1,940 | **1,039,645** | +1,037,705 | 02:53:02 → 06:53:24 (14,422 s ≈ 4.01 h) | **71.95 blk/s** |
 
 `died=0` on both December rows; the harness stopped `tip` at the window end and
 started `tipflush` on a freshly wiped datadir at 22:06:56, then stopped
@@ -237,7 +246,7 @@ because they move the same levers:
 |---|---|---|
 | WAL checkpoint regime | SQLite default: auto-checkpoint around every 4 MB of WAL, no explicit cap option | `-sqlwalcap=512` (MB) with a TRUNCATE checkpoint on the commit path, serialised by a process-wide checkpoint mutex |
 | `-sqlsync` default | `full` unless passed | `normal` by default (the row passes it explicitly, so no difference here) |
-| S1 web throttle during IBD (`-webpauseibd`, default on) | absent — `phase2` built the reporting-only `web.*` tables inline for every block in its window | **active for the whole window**, verified in the run log: `18:03:15Z WebPostProcessor: pausing web indexing during initial block download`. So the December rows defer the web backlog until IBD ends and do strictly less work per block; a December win is partly "web indexing moved out of the measured window" rather than a like-for-like write-path speedup |
+| S1 web throttle during IBD (`-webpauseibd`, default on) | absent — `phase2` built the reporting-only `web.*` tables inline for every block in its window | **active for the whole window**, verified in the run log: `18:03:15Z WebPostProcessor: pausing web indexing during initial block download`. Measured afterwards by the `tipweb` row: with the worker inline instead, the rate is 71.95 blk/s vs 76.37 — **a few percent**, so this is a footnote to the win, not its cause. It is not free, though: it changes the WAL cap behaviour (see the `tipweb` section). |
 | S3b prevblock cache | absent | present |
 | S6a web attach split | absent | present |
 | background WAL flusher | absent | present in the binary, **off** in `tip`, **on** in `tipflush` |
@@ -271,60 +280,73 @@ because they move the same levers:
   Chain line has the `cap attempts=`/`skipped=` numbers. A cheap follow-up is to
   add `m_file_path` to that line so it stops needing inference.
 
-## Running now: `tipweb` (web worker enabled during IBD)
+## `tipweb` row — the S1 attribution, complete 06:53:33Z
 
-Started 2026-12-15 02:52:11Z, window **02:53:02 → ~06:53:02Z** (14,400 s),
-height **1,940** at window start. Frozen `bin/pocketcoind-tip` (sha1
+Started 2026-12-15 02:52:11Z, window **02:53:02Z → 06:53:24Z** (14,422 s),
+height **1,940** at window start, `died=0`. Frozen `bin/pocketcoind-tip` (sha1
 `f86e0f00`), `extra_args=-sqlsync=normal -sqlcachesize=512 -webpauseibd=0` per
-the run log, fresh datadir, same LAN peer. Verified active at 02:55Z: zero
-`pausing web indexing` lines in `debug.log`, and `web.sqlite3` is growing
-(192 KB, WAL 4.1 MB) where in `tip`/`tipflush` it stayed at 114 KB all window.
-Scenario row in `profile/run-4h-test.sh` (`tipweb`), watcher writes
-`profile/4h/tipweb.watch.log` with the new per-file columns
-(`wal_all_bytes`, `web_wal_bytes`, `web_db_bytes`, `main_db_bytes`).
+the run log, fresh datadir, same LAN peer. The worker was verifiably inline for
+the whole window: zero `pausing web indexing` lines in `debug.log`
+(`WebPostProcessor: starting thread worker` at 02:52:14, exit at 06:53:25),
+`web.sqlite3` growing from 192 KB to **61.5 MB** where in `tip`/`tipflush` it
+never moved off 114 KB. Evidence: `profile/4h/tipweb.{stdout,watch.log,peers.txt}`
+and `profile/4h/tipweb.debug.log.gz` (copied out at 15:40Z, before any further
+leg could wipe the datadir).
 
-This is the leg that prices S1, and the two comparisons it makes:
+### The answer to "how much of the 2.22x was just deferring web indexing?"
 
-| comparison | what it isolates |
-|---|---|
-| `tip` (76.37 blk/s) − `tipweb` | S1's IBD web-pause: the share of the December win that is "web indexing moved out of the window" |
-| `tipweb` vs Dec-4 `phase2` (32.40 blk/s) | the December code work (S2 WAL regime, S3b cache, S6a attach split) with the web worker back inside the window, i.e. closest to a like-for-like re-measurement of the `phase2` row |
+| | `tip` (web paused) | `tipweb` (web inline) | `phase2` (Dec-4, web inline, old code) |
+|---|---|---|---|
+| 4 h rate | 76.37 blk/s | **71.95 blk/s (−5.8%)** | 32.40 blk/s |
+| time to reach 466,938 | ~6,491 s | **~6,657 s** | 14,410 s |
+| matched-height speedup vs `phase2` | 2.22x | **2.16x** | 1.00x |
+| commit-path cap checkpoints | 936, 5,264.7 s (36.6%) | 775 completed, 2,232.4 s (15.5%) | n/a |
+| cap `busy` | 0 | **568 of 1,343 attempts (42%)** | n/a |
+| WAL peak | 496 MiB | **553 MiB — over the 512 MB cap** | n/a |
+| RSS peak | 3,546 MB | 2,668 MB | n/a |
+| `web.sqlite3` at stop | 114 KB | 61.5 MB | n/a |
 
-Pre-registered read (±7% band as everywhere else):
+**Verdict: S1 is not where the win comes from.** The pre-registered rule said
+≥ ~71 blk/s means "the web worker costs almost nothing at mainnet rates and S1
+is not a material contributor"; the leg landed at 71.95, i.e. −5.8%, inside the
+±7% neutral band. Even with the web worker grinding through every height inside
+the window — two `cs_main` acquisitions and one WAL commit per height — the
+December build still reaches `phase2`'s finishing height **2.16x** faster than
+`phase2` itself. The 2.2x is the write path, not deferral.
 
-- `tipweb` ≥ ~71 blk/s → the web worker costs almost nothing at mainnet rates
-  and **S1 is not a material contributor** to the 2.22x; the win is the write
-  path, and `-webpauseibd` stays a courtesy rather than a perf feature.
-- `tipweb` ~45–60 blk/s → S1 is worth roughly a third of the December gain, and
-  the honest headline becomes "2.2x total, of which ~1.4x code, ~1.5x deferral".
-- `tipweb` ~32–40 blk/s → S1 **is** the win; the remaining December work is
-  nearly invisible at mainnet rates.
+The part that *is* not neutral is WAL accounting, and it is worth a line in the
+bottleneck doc: with the web writer live, **42% of cap checkpoints degraded** —
+`truncate ret=5 (database is locked), passive ret=0 (not an error), copied
+130321 of 130321 frames, wal 536922552 -> 536922552 bytes`. The TRUNCATE hits
+SQLITE_LOCKED because the webpp write transaction holds the database, so the
+commit path falls back to a passive checkpoint that copies frames but does not
+truncate. Consequences: the WAL cap stops being enforced (peak 553 MiB against
+`-sqlwalcap=512`, and the WAL parked around 537 MB), the measured cap cost drops
+to 15.5% of the window only because fewer truncates completed, and `busy=0` —
+which the other two legs reported — is not achievable while a second writer is
+in the file. This is the S6a/S2 contention story reappearing at a different
+layer, and it is the reason not to read "−5.8% = free" too generously.
 
-Secondary evidence to mine, regardless of which branch fires:
-
-- `web_db_bytes` growth: the size of the reporting backlog that `tip` deferred.
-  In `tip`/`tipflush` `web.sqlite3` ended at 114 KB. For scale only (different
-  height range, older build): the preserved `/root/.pocketcoin-test.saved-20261213`
-  datadir carries a 193 MB `web.sqlite3`. The like-for-like number is `tipweb`'s
-  own final `web_db_bytes`.
-- `cap_ckpt` / `cap_busy` and the close-time `WAL checkpoint stats` lines: with
-  the worker live, a second writer is in the WAL accounting again, so this is
-  the leg where checkpoint `busy` could come back.
-- Whether the worker can keep up at all: at 70 blk/s the chain produces a height
-  every 14 ms, so any per-height web cost above that makes its lag grow without
-  bound during IBD. If `web_db_bytes` plateaus or the web WAL pins at the cap,
-  that is the finding — and it argues the pause is a *correctness of resource
-  use* choice for IBD, with catch-up-after-sync as its own problem to solve.
+**Not measured here**: the webpp worker's lag. There is no RPC for its cursor and
+the worker logs nothing while running (exactly two `WebPostProcessor` lines in
+the whole 4 h), so "the worker kept up" is inferred from `web_db_bytes` growing
+steadily (6 → 59 B/height as blocks got denser) with no plateau, not from a
+counter. A cheap diagnostic — log cursor-vs-tip every N heights, or expose it in
+`getrpcinfo`-style output — would turn that inference into a measurement, and
+would be needed to say whether `-webpauseibd` protects against unbounded lag at
+higher block rates or only moves the cost around.
 
 ## Not measured in the December run (next session's starting list)
 
 - `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned
   in `profile/run-4h-test.sh`; it would separate the pragma win from the code
   win at mainnet rates.
-- The `-webpauseibd=0` A/B on mainnet, which is the only way to price S1's
-  web-pause contribution to the 2.22x.
-- Any `-debug=bench` split on mainnet: both legs ran **without** it, so there is
-  no mainnet accept-path breakdown. The testnet-only split
+- The webpp worker's **lag**: no RPC exposes its cursor and it logs nothing while
+  running, so "it kept up" is inferred from `web_db_bytes`, not measured. Needs
+  a counter (log cursor-vs-tip, or surface it in RPC) before anyone builds a
+  catch-up story on top of it.
+- Any `-debug=bench` split on mainnet: all three legs ran **without** it, so
+  there is still no mainnet accept-path breakdown. The testnet-only split
   (`profile/leg_stages.py`, `profile/leg_acceptfit.py`:
   `ms/blk = 24.6 + 2.764 × payload_tx`) is the best available shape model and
   has not been checked against mainnet block mix.
