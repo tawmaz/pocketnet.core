@@ -1067,3 +1067,53 @@ PREPOP (`POCKETDB_INSERT_PREPOP`), E4 step 0 counters, S6b, warm-cache steady
 state. The December binaries are frozen (`bin/pocketcoind-tip`,
 `bin/pocketcoin-cli-tip`) and the tree has moved on since (`972b0098` + comment
 edits), so a leg that wants "the current tree" must rebuild first.
+
+---
+
+## 9. Status at Dec 15 02:30Z (session handoff)
+
+**Done this session**: s2dv2 mechanism leg mined and PASS (`profile/s2dv2_leg_20261214.md`);
+two new miners `profile/leg_stages.py` (per-stage accept split) and
+`profile/leg_acceptfit.py` (per-transaction fit); **both mainnet 4 h legs run and
+written up** in `profile/4h-results.md` (December section) with the flusher
+verdict. Remote `tawmaz/syncing_performance_optimization` tip = `37e7799f`;
+tag `rev2` -> `4559b9cf`; `rev1` -> `445f7f2a`. Nothing is running; the box is
+idle apart from a decaying load average.
+
+**Environment state to know before starting anything**
+- `/root/.pocketcoin-test` currently holds the **`tipflush`** leg's datadir
+  (main.sqlite3 5.79 GB). It is *not* a resume point for anything - the harness
+  wipes it per scenario. `/root/.pocketcoin-test.saved-20261213` (18 GB,
+  Nov-29-build sync) is still there and can be deleted if disk is wanted.
+  `/root/.pocketcoin-test.pre-genesis-20261212` is untouched, as required.
+- `/root/.pocketcoin-testnet` is dirty at height 1,754,242 (s2dv2 leg). Restore
+  the frozen baseline with `/root/archives/restore_testnet.sh`
+  (`testnet3_h1750549_20261214T0213Z.tar.gz`, ~6 min) before any testnet leg.
+- Frozen measured binaries: `bin/pocketcoind-tip` / `bin/pocketcoin-cli-tip`
+  (sha1 `f86e0f00` / `1872c2d0`), built from the `972b0098` tree. The tree has
+  moved on (`37e7799f` is docs/profile only, so the binaries still match the
+  code; rebuild if code changes).
+- Launch only via `setsid nohup /root/run_leg.sh <bin> <tag> <secs> [overlay] >>/root/<tag>_runlog.txt 2>&1 </dev/null &`.
+  Never build test binaries while a node is syncing; `-j5` or lower.
+
+**Next, in priority order**
+1. **PREPOP / insert-batch bench** (`POCKETDB_INSERT_PREPOP`,
+   `src/test/pocketdb_insert_batch_tests.cpp`): the plan's top lever
+   (per-tx insert 2.76 ms x 1.67 M tx ~ 77 min of a 115 min testnet window) is
+   still unquantified. Needs a restored testnet datadir and a quiet machine.
+2. **Cut the cap-checkpoint cost** now measured at 36.6% / 26.5% of the mainnet
+   window: try a larger `-sqlwalcap` and/or a shape where the commit path never
+   calls TRUNCATE (background actor owns it, commit path only arms it). Watch
+   RSS: `-sqlwalcap` is a memory trade, and `dbcache=500` + `sqlcachesize=512`
+   already peaked at 3.4-3.5 GB.
+3. `-webpauseibd=0` mainnet A/B (prices S1's share of the 2.22x) and
+   `tip-defaults`, both one-line changes in `profile/run-4h-test.sh`.
+4. A short mainnet catch-up leg with `-debug=bench`, mined by
+   `profile/leg_stages.py`, to test the testnet fit
+   `ms/blk = 24.6 + 2.764 x payload_tx` against mainnet block mix - it should
+   also explain why the December rate is not monotonic in height.
+5. E4 step 0 counters (spec in section 4), then S6b.
+
+**Standing correction**: testnet blk/min A/B is void (one live peer, 150-190
+blk/min); judge testnet legs by counters. The mainnet 4 h pair is the only
+throughput-valid experiment, and it is now complete.
