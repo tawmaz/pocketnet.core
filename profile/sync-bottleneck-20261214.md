@@ -1179,3 +1179,63 @@ that afternoon against 76–122 blk/s in the 4 h rows, with the same 11 peers an
 the LAN peer up in both. Per-block stage costs are supply-independent, so the
 ranking stands; the absolute ms/blk were measured with the write path idle-ish,
 and neither leg is a throughput result.
+
+## 11. PREPOP / RowidWriter bench (Dec 15, 18:00–18:30Z) — the plan's top lever, measured, and it does not pay
+
+Section 10 put the payload insert at 74% of mainnet connect, and the plan's
+answer to that was PREPOP plus the `RowidWriter`/`BatchWriter` shapes in
+`src/test/pocketdb_insert_batch_tests.cpp`. That bench has now been run for the
+first time.
+
+**Setup.** No testnet restore is needed — `InsertBenchFixture` is a regtest
+`TestingSetup` and each variant gets a fresh scratch DB built with the real
+schema (`PocketDbMainMigration` + `CreateStructure`). Samples are 500 consecutive
+mainnet blocks, h=1,070,000–1,070,499, dumped with `getblock <hash> 0` from the
+synced test datadir into `profile/4h/samples-mainnet-1070000.txt` (4.5 MB, mean
+4,644 B/block) — the same height range section 10 measured. Two depths:
+`POCKETDB_INSERT_PREPOP=0` and `6595140`, the real `Registry` row count at
+h≈1.09 M (read out of `main.sqlite3`: Registry 6,595,140; Transactions 3,889,125;
+TxInputs 5,089,171; TxOutputs 10,121,334; Payload 882,353). Test binary rebuilt
+first — the checked-in one predated `pocketdb_insert_batch_tests.cpp`.
+
+**Results, µs per block (500 blocks, one round):**
+
+| variant | depth 0 median | depth 0 p95 | depth 6.6 M median | depth 6.6 M p95 | depth 6.6 M max |
+|---|---|---|---|---|---|
+| `prod` (`TransactionRepository::InsertTransactions`, what ships) | **912** | 2,581 | **1,153** | 3,442 | 1,096,385 |
+| `batch` (`BatchWriter`, 3.18x fewer statement runs) | 1,082 (+19%) | 3,307 | 1,441 (**+25%**) | 4,562 | 1,176,181 |
+| `rowid` (`RowidWriter`, bound integers instead of descents) | 919 (+0.7%) | 2,557 | 1,246 (+8%) | 3,828 | 1,187,208 |
+
+Statement runs per block: prod 129.75, batch 40.84, rowid 130.75.
+
+**So: cutting statement runs 3.18x makes it 25% slower, and replacing Registry
+descents with bound integers is a wash.** The premise behind PREPOP — that
+statement count is the cost — is not supported at either depth. Index depth does
+matter (median +26% from an empty Registry to 6.6 M rows), which is the part of
+the hypothesis that survives.
+
+**Why this is not a final verdict on the writers.** The harness reproduces only
+~8% of the real per-block cost (1.15 ms median here vs the 13.66 ms/blk measured
+in section 10), and the reasons are all in the same direction:
+
+- The sample contains **zero payload rows and zero list rows** (`payload
+  txs=0 list txs=0`), while the real DB holds 882,353 `Payload` rows (0.81 per
+  height). The payload statement path is simply not exercised.
+- Depth exists only in `Registry`. `Transactions`, `TxInputs`, `TxOutputs` hold
+  6,640 / 8,776 / 15,865 rows in the scratch DB against 3.9 M / 5.1 M / 10.1 M
+  in the real one, so the descents that dominate a synced node are shallow here.
+- No concurrency: one writer, no webpp worker, no RPC readers, no WAL
+  contention, no fsync competing with the checkpoint path.
+
+The bench can therefore *rank* the shapes on identical payloads, and it does so
+consistently at both depths — but it cannot predict the production delta, and
+the writers are **test-only**: nothing outside `src/test/` references
+`BatchWriter` or `RowidWriter`, and `validation.cpp` calls
+`TransRepoInst.InsertTransactions` at all three call sites. There is no runtime
+switch to A/B.
+
+**Recommendation: do not ship either writer on this evidence.** If the insert is
+still to be attacked, the decisive experiment is wiring one of them behind a flag
+and running a 4 h mainnet A/B at production depth and contention — with the bench
+extended first to payload-bearing samples and full depth in the other four
+tables, so the offline number and the live number can be compared.
