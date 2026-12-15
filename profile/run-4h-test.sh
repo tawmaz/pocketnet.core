@@ -163,7 +163,7 @@ run_scenario() {
 # this script selects) wiped the test datadir and started `baseline` on the
 # 0.22.21 binary, which only stopped when it was noticed 4 minutes later.
 SCENARIOS="${*:-${SCENARIOS:-}}"
-declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tipbench]=1 [tipnobench]=1 [tipwebbench]=1 [tip-defaults]=1)
+declare -A KNOWN_SCENARIOS=([baseline]=1 [phase1]=1 [phase2]=1 [tip]=1 [tipflush]=1 [tipweb]=1 [tipbench]=1 [tipnobench]=1 [tipwebbench]=1 [tipcap0]=1 [tipcap2048]=1 [tip-defaults]=1)
 if [ -z "${SCENARIOS//[[:space:]]/}" ]; then
     echo "ERROR: no scenario named. Pass names as arguments (./run-4h-test.sh tipweb) or set SCENARIOS." >&2
     exit 1
@@ -248,6 +248,21 @@ for scenario in $SCENARIOS; do
             # worker's cost instead of an estimate. Resumes the datadir; the worker
             # burns its backlog first, then follows the chain.
             run_scenario "tipwebbench" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -webpauseibd=0 -debug=bench" 1
+            ;;
+        tipcap0)
+            # The cap checkpoint costs 36.6% of the `tip` window (936 TRUNCATEs,
+            # 5,264.7 s). -sqlwalcap=0 makes maybeCheckpoint() return immediately
+            # and hands checkpointing back to SQLite's built-in per-commit
+            # auto-checkpoint. Never run on mainnet. Watch wal_all_bytes: SQLite's
+            # auto-checkpoint does not guarantee a WAL restart, so the file may
+            # grow - that outcome is itself the answer.
+            run_scenario "tipcap0" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -sqlwalcap=0"
+            ;;
+        tipcap2048)
+            # Same build, cap quadrupled: tests "fewer, bigger truncations"
+            # directly. Expect roughly half the truncation count and a higher RSS
+            # peak, since the WAL's dirty pages are resident.
+            run_scenario "tipcap2048" "${TIP_DAEMON:-$BIN/pocketcoind-tip}" "${TIP_CLI:-$BIN/pocketcoin-cli-tip}" "-sqlsync=normal -sqlcachesize=512 -sqlwalcap=2048"
             ;;
         tip-defaults)
             # Same December build, out-of-the-box pragmas (no -sqlsync /
