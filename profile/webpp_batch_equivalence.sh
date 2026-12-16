@@ -71,6 +71,7 @@ run_leg() {  # $1 = batch value, $2 = label
         -datadir="$DATADIR" -maxconnections=0 -webpauseibd=0 -debug=bench \
         -sqlsync=normal -sqlcachesize=512 \
         > "/root/${label}.stdout" 2>&1 </dev/null &
+    RUN_PID=$!
 
     for i in $(seq 1 90); do
         "$CLI" -datadir="$DATADIR" getblockcount >/dev/null 2>&1 && break
@@ -82,13 +83,13 @@ run_leg() {  # $1 = batch value, $2 = label
     while true; do
         c=$(cursor)
         if [ "$c" != "NA" ] && [ "$c" -ge "$target" ]; then break; fi
-        pgrep -f "$PROCNAME" >/dev/null || { log "RUN $label DIED at cursor $c"; return 1; }
+        kill -0 "$RUN_PID" 2>/dev/null || { log "RUN $label DIED at cursor $c"; return 1; }
         sleep 10
     done
     t1=$(date +%s)
 
     "$CLI" -datadir="$DATADIR" stop >/dev/null 2>&1
-    for i in $(seq 1 60); do pgrep -f "$PROCNAME" >/dev/null || break; sleep 2; done
+    for i in $(seq 1 60); do kill -0 "$RUN_PID" 2>/dev/null || break; sleep 2; done
 
     local elapsed=$((t1 - t0))
     local rate; rate=$(python3 -c "print(f'{$N/max(1,$elapsed):.1f}')")
@@ -102,7 +103,7 @@ run_leg() {  # $1 = batch value, $2 = label
 }
 
 # ---- main ----
-if pgrep -f pocketcoind >/dev/null; then
+if pgrep -f "^/.*pocketcoind" >/dev/null; then
     log "ERROR: a node is running - stop it first"; exit 1
 fi
 

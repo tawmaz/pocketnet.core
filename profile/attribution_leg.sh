@@ -23,7 +23,7 @@ PROCNAME=$(basename "$DAEMON")
 
 log() { echo "$(date -Is) $*" | tee -a "/root/${LABEL}.runlog"; }
 
-if pgrep -f pocketcoind >/dev/null; then
+if ps -eo comm= | grep -q "^pocketcoind"; then
     log "ERROR: a node is running"; exit 1
 fi
 
@@ -32,6 +32,7 @@ log "=== attribution leg: ${MIN} min, daemon $DAEMON"
 setsid nohup "$DAEMON" -static -rest -datadir="$DATADIR" \
     -debug=bench -sqlsync=normal -sqlcachesize=512 \
     > "/root/${LABEL}.stdout" 2>&1 </dev/null &
+DAEMON_PID=$!
 
 for i in $(seq 1 90); do
     "$CLI" -datadir="$DATADIR" getblockcount >/dev/null 2>&1 && break
@@ -48,7 +49,7 @@ H1=$("$CLI" -datadir="$DATADIR" getblockcount 2>/dev/null || echo "$H0")
 
 log "stopping node at height $H1"
 "$CLI" -datadir="$DATADIR" stop >/dev/null 2>&1
-for i in $(seq 1 90); do pgrep -f "$PROCNAME" >/dev/null || break; sleep 2; done
+for i in $(seq 1 90); do kill -0 "$DAEMON_PID" 2>/dev/null || break; sleep 2; done
 
 cp "$DATADIR/debug.log" "$OUT/$LABEL.debug.log" 2>/dev/null && gzip -f "$OUT/$LABEL.debug.log"
 log "log archived at $OUT/$LABEL.debug.log.gz"
