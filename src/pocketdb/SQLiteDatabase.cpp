@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <vector>
 #include "pocketdb/pocketnet.h"
 #include "util/translation.h"
@@ -988,6 +989,16 @@ namespace PocketDb
 
     void SQLiteDatabase::RunDueCheckpoint()
     {
+        // Diagnostic build ONLY (POCKETNET_NO_WALCHECKPOINT): skip the boundary
+        // checkpoint entirely so the connect thread never blocks on TRUNCATE.
+        // Used to confirm the checkpoint-stall diagnosis (does the rate recover
+        // toward the insert ceiling without the stalls?). NOT for production -
+        // the WAL then grows unbounded during the window; the close-time
+        // checkpoint still flushes on a clean stop.
+        static const bool kNoCheckpoint = getenv("POCKETNET_NO_WALCHECKPOINT") != nullptr;
+        if (kNoCheckpoint)
+            return;
+
         if (isReadOnlyConnect)
             return;
         if (m_wal_cap_bytes == 0)
