@@ -27,6 +27,12 @@ OUT=${OUT:-/root/webpp_equiv}
 PROCNAME=$(basename "$BIN")
 mkdir -p "$OUT"
 
+# Test-only knob consumed by the worker: both runs process exactly N heights
+# from startup and then idle, so they end at the SAME cursor and their web.*
+# states are comparable. Without it the fast (B=100) run overshoots the
+# polled stop target by thousands of heights.
+export POCKETNET_WEBPP_LIMIT_HEIGHTS="$N"
+
 log() { echo "$(date -Is) $*" | tee -a "$OUT/equiv.log"; }
 
 cursor() {
@@ -64,6 +70,7 @@ PY
 run_leg() {  # $1 = batch value, $2 = label
     local batch="$1" label="$2"
     local start; start=$(cursor)
+    [ "$start" = "NA" ] && start=0
     local target=$((start + N))
     log "=== run $label: BATCH=$batch cursor $start -> $target"
 
@@ -111,9 +118,10 @@ BASE=$(cursor)
 # A fresh datadir whose web worker never ran has an empty System table -> NA.
 # The worker starts from GetCurrentHeight()=0, so the baseline is 0.
 [ "$BASE" = "NA" ] && BASE=0
-CHAIN=$("$CLI" -datadir="$DATADIR" getblockcount 2>/dev/null || echo NA)
+# No node is running yet at this point, so the chain height is unknown;
+# run_leg reads the real start cursor after startup.
 log "=== Step 3 equivalence: N=$N, daemon=$BIN"
-log "baseline cursor=$BASE chain=$CHAIN backlog=$(( CHAIN - BASE ))"
+log "baseline cursor=$BASE (chain height read per-run after startup)"
 
 cp "$DATADIR/pocketdb/web.sqlite3" "$OUT/web.baseline.sqlite3"
 

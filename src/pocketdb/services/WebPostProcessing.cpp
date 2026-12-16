@@ -8,6 +8,8 @@
 #include "util/system.h"
 #include "util/threadnames.h"
 #include "validation.h"
+#include <cstdlib>
+#include <atomic>
 
 namespace PocketServices
 {
@@ -137,53 +139,82 @@ namespace PocketServices
             if (ChainActive().Height() - currHeight <= 0)
                 return false;
 
-            // Proccess next block height
-            currHeight += 1;
+            // Sync-perf Step 3 (profile/ibd-next-phase-plan.md §5): process a
+            // batch of heights per web commit. webpviso (bdd5ec7d) measured
+            // writeTx.Commit() at 95.2% of this function - a 2.14 ms floor and
+            // 3.73 ms median per commit even for heights that dirty almost
+            // nothing - so amortising the commit over B heights is the lever;
+            // moving the data (S6b) was priced at 1.4% and is dead.
+            //
+            // Batch size: 1 within a block of tip (keep tip-adjacent indexing
+            // maximally fresh), 100 while catching up, forced to 1 during IBD
+            // (batching would widen the window in which the attached main read
+            // snapshot is pinned while main.sqlite3 is being written hard).
+            // POCKETNET_WEBPP_BATCH overrides for the A/B equivalence tests.
+            static const int envBatch = []() {
+                const char* e = getenv("POCKETNET_WEBPP_BATCH");
+                return e && *e ? atoi(e) : 0;
+            }();
+            int batch = envBatch > 0 ? envBatch : 100;
+            if (ChainActive().Height() - currHeight <= 1)
+                batch = 1;
+            if (envBatch <= 0 && ::ChainstateActive().IsInitialBlockDownload())
+                batch = 1;
 
-            // Sync-perf S6a: the height is processed in two phases.
-            //
-            // The old shape was one outer transaction spanning the whole
-            // height - main SELECTs interleaved with web writes. In WAL mode
-            // that pins a main.sqlite3 read snapshot from the first SELECT
-            // until the final COMMIT (~1.5 s per height while catching up),
-            // which is what made TRUNCATE checkpoints back off "busy"
-            // (14 collisions in the S2 leg).
-            //
-            // Phase 1 reads main and materializes everything into memory,
-            // then commits a read-only transaction (free - no WAL write).
-            // Between the phases main has no reader on this connection at
-            // all, so a checkpoint can complete. Phase 2 writes web.* from
-            // the buffered rows; only its barteron/statements re-read main,
-            // and that hold is much shorter.
-            //
-            // The split drops single-snapshot isolation across the height,
-            // so the height's block identity is pinned here and re-checked
-            // before phase 2 starts and again before the phase-2 commit:
-            // any reorg completing in between aborts the height (nothing
-            // is written, the cursor stays behind, the height is re-run).
-            // Timers for the regions that had none. Measured on 2026-12-15
-            // (tipwebbench): the six instrumented statements accounted for 4.51 s
-            // of this function's 546.62 s, so 99.2% of the worker's in-function
-            // time - 25.1 ms of a 25.3 ms mean per height - was invisible. That
-            // region holds the cs_main-touching identity checks, the barteron
-            // upserts (which read Chain/Transactions out of main per height) and
-            // the write-phase commit, i.e. exactly the parts an S6b hand-off ring
-            // would change. Without these lines that question cannot be answered.
+            // Test-only knob (POCKETNET_WEBPP_LIMIT_HEIGHTS): process exactly
+            // this many heights from startup, then idle. Without it, stopping
+            // the node by polling the cursor lets the two runs of the B=1 vs
+            // B=100 equivalence test end at different cursors (the fast run
+            // overshoots by thousands of heights per poll interval) and their
+            // web.* states could never be compared. Default 0 = unlimited;
+            // production behaviour is unchanged.
+            static const int limitHeights = []() {
+                const char* e = getenv("POCKETNET_WEBPP_LIMIT_HEIGHTS");
+                return e && *e ? atoi(e) : 0;
+            }();
+            static std::atomic<int> s_processed{0};
+            if (limitHeights > 0)
+            {
+                int remaining = limitHeights - s_processed.load();
+                if (remaining <= 0)
+                    return false;
+                batch = std::min(batch, remaining);
+            }
+
+            const int startHeight = currHeight + 1;
+            const int endHeight = std::min(startHeight + batch - 1, ChainActive().Height());
+
+            // Pin the batch's tip identity. A reorg cannot change any height
+            // in [startHeight, endHeight] without changing the block at
+            // endHeight (hashes are cumulative: the same hash at endHeight
+            // implies the same ancestor chain), so one pinned hash guards the
+            // whole batch - checked after the read phase and again before the
+            // commit, exactly as S6a checked per height.
             int64_t nTimeP1 = GetTimeMicros();
-            const uint256 activeHash = ChainActive()[currHeight]->GetBlockHash();
+            const uint256 activeHash = ChainActive()[endHeight]->GetBlockHash();
             int64_t nTimeP2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Pin identity): %.2fms\n", 0.001 * (double)(nTimeP2 - nTimeP1));
 
-            vector<WebTag> contentTags;
-            vector<WebContent> contentList;
+            // Phase 1 (S6a): read main for the whole batch inside one
+            // read-only transaction and materialize everything into memory,
+            // then commit it (free - no WAL write). Between the phases main
+            // has no reader on this connection at all, so a checkpoint can
+            // complete.
+            vector<vector<WebTag>> batchTags;
+            vector<vector<WebContent>> batchContent;
+            batchTags.reserve(endHeight - startHeight + 1);
+            batchContent.reserve(endHeight - startHeight + 1);
 
             {
                 int64_t nTimeR1 = GetTimeMicros();
                 PocketDb::OuterTransaction readTx(*sqliteDbInst);
                 int64_t nTimeR2 = GetTimeMicros();
 
-                contentTags = SelectTags(currHeight);
-                contentList = SelectSearchContent(currHeight);
+                for (int h = startHeight; h <= endHeight; h++)
+                {
+                    batchTags.push_back(SelectTags(h));
+                    batchContent.push_back(SelectSearchContent(h));
+                }
 
                 readTx.Commit();
                 int64_t nTimeR3 = GetTimeMicros();
@@ -192,85 +223,99 @@ namespace PocketServices
             }
 
             int64_t nTimeC1 = GetTimeMicros();
-            const bool readPhaseStable = ChainActive()[currHeight]->GetBlockHash() == activeHash;
+            const bool readPhaseStable = ChainActive().Height() >= endHeight &&
+                                         ChainActive()[endHeight]->GetBlockHash() == activeHash;
             int64_t nTimeC2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Recheck after read): %.2fms\n", 0.001 * (double)(nTimeC2 - nTimeC1));
             if (!readPhaseStable) {
-                LogPrintf("WebPostProcessor: chain changed at height %d during read phase, retrying\n", currHeight);
+                LogPrintf("WebPostProcessor: chain changed at height %d during read phase, retrying\n", endHeight);
                 return false;
             }
 
-            // Nested repository calls join this outer transaction, so a height
-            // still costs exactly one web commit (one fsync).
+            // Phase 2: ONE write transaction for the whole batch - one commit
+            // (one fsync) per B heights instead of per height. Nested
+            // repository calls join this outer transaction. The barteron
+            // upserts re-read the attached main per height, exactly as before;
+            // batching consolidates those short holds into a single window of
+            // the same total duration rather than adding pin time.
             int64_t nTimeO1 = GetTimeMicros();
             PocketDb::OuterTransaction writeTx(*sqliteDbInst);
             int64_t nTimeO2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Write txn open): %.2fms\n", 0.001 * (double)(nTimeO2 - nTimeO1));
 
-            if (!contentTags.empty()) {
-                int64_t nTimeW1 = GetTimeMicros();
-                webRepoInst->UpsertContentTags(contentTags);
-                int64_t nTimeW2 = GetTimeMicros();
-                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
-            }
-
-            if (!contentList.empty()) {
-                int64_t nTimeW1 = GetTimeMicros();
-                webRepoInst->UpsertContent(contentList);
-                int64_t nTimeW2 = GetTimeMicros();
-                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
-            }
-
-            int64_t nTimeB1 = GetTimeMicros();
-            webRepoInst->UpsertBarteronAccounts(currHeight);
-            webRepoInst->UpsertBarteronOffers(currHeight);
-            int64_t nTimeB2 = GetTimeMicros();
-            // Both of these read Chain/Transactions out of main for this height
-            // (WebRepository.cpp:420+), so this is the second main-read site in
-            // the height - the first being the two Selects above - and neither
-            // was instrumented before.
-            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Barteron upserts): %.2fms\n", 0.001 * (double)(nTimeB2 - nTimeB1));
-
             int period = 60;
             if (gArgs.GetChainName() == CBaseChainParams::REGTEST)
                 period = 1;
 
-            if (currHeight % period == 0 && pindexBestHeader && (pindexBestHeader->nHeight - currHeight) < period)
+            for (int h = startHeight, idx = 0; h <= endHeight; h++, idx++)
             {
-                int64_t nTime2 = GetTimeMicros();
+                if (!batchTags[idx].empty()) {
+                    int64_t nTimeW1 = GetTimeMicros();
+                    webRepoInst->UpsertContentTags(batchTags[idx]);
+                    int64_t nTimeW2 = GetTimeMicros();
+                    LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessTags (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
+                }
 
-                webRepoInst->CollectAccountStatistic();
+                if (!batchContent[idx].empty()) {
+                    int64_t nTimeW1 = GetTimeMicros();
+                    webRepoInst->UpsertContent(batchContent[idx]);
+                    int64_t nTimeW2 = GetTimeMicros();
+                    LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessSearchContent (Upsert): %.2fms\n", 0.001 * (double)(nTimeW2 - nTimeW1));
+                }
 
-                int64_t nTime3 = GetTimeMicros();
-                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (CollectAccountStatistic): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
+                int64_t nTimeB1 = GetTimeMicros();
+                webRepoInst->UpsertBarteronAccounts(h);
+                webRepoInst->UpsertBarteronOffers(h);
+                int64_t nTimeB2 = GetTimeMicros();
+                // Both read Chain/Transactions out of main for this height
+                // (WebRepository.cpp:420+) - the second main-read site in the
+                // height; instrumented in b63a059f.
+                LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Barteron upserts): %.2fms\n", 0.001 * (double)(nTimeB2 - nTimeB1));
+
+                if (h % period == 0 && pindexBestHeader && (pindexBestHeader->nHeight - h) < period)
+                {
+                    int64_t nTime2 = GetTimeMicros();
+
+                    webRepoInst->CollectAccountStatistic();
+
+                    int64_t nTime3 = GetTimeMicros();
+                    LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (CollectAccountStatistic): %.2fms\n", 0.001 * (double)(nTime3 - nTime2));
+                }
             }
 
             int64_t nTimeS1 = GetTimeMicros();
-            webRepoInst->SetCurrentHeight(currHeight);
+            webRepoInst->SetCurrentHeight(endHeight);
             int64_t nTimeS2 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (SetCurrentHeight): %.2fms\n", 0.001 * (double)(nTimeS2 - nTimeS1));
 
             // Reorg completing while the writes were running: discard the
-            // height (the destructor rolls the transaction back; the cursor
-            // advance is inside it, so nothing partial survives).
+            // batch (the destructor rolls the transaction back; the cursor
+            // advance is inside it, so nothing partial survives and the whole
+            // batch re-runs from its start height).
             int64_t nTimeC3 = GetTimeMicros();
-            const bool writePhaseStable = ChainActive()[currHeight]->GetBlockHash() == activeHash;
+            const bool writePhaseStable = ChainActive().Height() >= endHeight &&
+                                          ChainActive()[endHeight]->GetBlockHash() == activeHash;
             int64_t nTimeC4 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Recheck after write): %.2fms\n", 0.001 * (double)(nTimeC4 - nTimeC3));
             if (!writePhaseStable) {
-                LogPrintf("WebPostProcessor: chain changed at height %d during write phase, retrying\n", currHeight);
+                LogPrintf("WebPostProcessor: chain changed at height %d during write phase, retrying\n", endHeight);
                 return false;
             }
 
             int64_t nTimeK1 = GetTimeMicros();
             writeTx.Commit();
             int64_t nTimeK2 = GetTimeMicros();
-            // The one fsync per height. If this dominates, the fix is batching
-            // several heights per commit, not moving the data.
+            // The one fsync per batch (was: per height - 95.2% of the
+            // worker's in-function time in webpviso).
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Write commit): %.2fms\n", 0.001 * (double)(nTimeK2 - nTimeK1));
 
             int64_t nTime4 = GetTimeMicros();
-            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms\n", 0.001 * (double)(nTime4 - nTime1));
+            LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms _ batch=%d\n", 0.001 * (double)(nTime4 - nTime1), endHeight - startHeight + 1);
+
+            // Counted only after a successful commit: a rolled-back batch
+            // (reorg) or an exception re-runs and must not consume the limit.
+            if (limitHeights > 0)
+                s_processed.fetch_add(endHeight - startHeight + 1);
 
             return true;
         }
@@ -280,7 +325,6 @@ namespace PocketServices
 	        return false;
         }
     }
-
 
     vector<WebTag> WebPostProcessor::SelectTags(int height)
     {
