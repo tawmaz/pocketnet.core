@@ -530,3 +530,29 @@ Already isolated and priced in `webpviso` (`bdd5ec7d`,
 | **2. Step 1a** | `LastIndexedScoresCache` (if 1b passes gate) + E4 `ProcessedPocketBlock` hand-off + unit/reorg/equivalence tests | All unit + regtest reorg + dump-equivalence suites green (`-j5` build while idle); short `-debug=bench` attribution check confirms `Checking rewards` and `Load block from disk` / `Sanity checks` drop as predicted, followed by a full 4 h mainnet run (matched-height comparison vs `tip`). |
 | **3. Step 2** | Intake pre-validation queue + checkpoint-outside-`cs_main` yield handshake + concurrency/reorg tests | `cap_busy == 0`, WAL peak ≤ ~520 MiB, **0 unanswered RPC probes** across WAL checkpoints, and matched-height 4 h comparison vs Step 1a. |
 | **4. Step 3** | `WebPostProcessor` multi-height write batching + golden `web.*` equivalence tests | Bit-identical `web.*` tables vs single-height indexing; ≥ 5–10× speedup over the 144.9 heights/s `webpviso` baseline. |
+
+---
+
+## 7. Execution log (2026-12-16, autonomous session)
+
+| UTC | event |
+|---|---|
+| 07:26 | Session start. Branch `db_optimization` at `bed94c6e` (another agent had closed the DB handoff: 3a/3b settled, safe index drops ~0.3-0.4 ms/blk = noise). Plan file found untracked. |
+| 07:40 | Review corrections committed (`393d401d`). Step 1b lower bound run: **1.025 ms/height mean** (gate 0.4) — PASS, Part A proceeds (`d3f3222c`). |
+| 07:45 | Step 1a implemented + committed (`68d2abe0`): ScoresDataCache, BlockHandoffCache (E4), GetAccountsData({}) fast path. 9 unit cases green; transaction/busy/lock suites green. Full `pocketcoind-step1a` built. |
+| 07:47 | Resume-sync started (old frozen binary, 424,869 → 1,071,000) for the faithful 1b + attribution legs. |
+| 08:02 | **Pre-flight #4 resolved: live header chain = 4,156,290 > 3,454,494** — assumevalid fires, §1 conclusion holds. |
+| 08:15 | Step 3 batched `ProcessNextHeight` written (spliced, not yet compiled — no compiles during sync). Equivalence harness + Step 2 design doc committed (`f595d639`, `f70199f1`). |
+| ~10:25 | (expected) sync reaches 1,071,000 → stop node → faithful 1b phase (b) at 1.07 M. |
+| ~10:40 | Attribution leg: `pocketcoind-step1a` + `-debug=bench`, 25 min from 1.071 M. Baseline: tipbench via `leg_stages.py` (Connect 18.47 / Accept SQLite 13.66 / Checking rewards 2.96 / Sanity 2.14 / Load 0.62). |
+| ~11:25 | Build `pocketcoind-webb` (Step 1a + Step 3). |
+| ~12:00 | 4 h mainnet A/B: `TIP_DAEMON=bin/pocketcoind-step1a run-4h-test.sh tip` + watcher. Matched-height vs `tip`; supply caveat per AGENTS.md (afternoon windows can be supply-bound — watcher samples blk/min). |
+| ~16:00 | 4 h analysis + commit. |
+| ~16:15 | Step 3 equivalence legs (B=1 vs B=100, golden web.* dump diff + rate) on the 4 h datadir (web cursor ~0, full backlog). |
+| ~17:30 | Step 3 commit + final summary. |
+
+Step 2: **design-pass deliverable only** this phase (`step2-intake-split-design.md`) —
+phased 2a/2b/2c with the recommendation to ship 2a (checkpoint outside `cs_main`,
+liveness win, low risk) and decide 2b on evidence. Not implemented: threading
+refactor of the sync path at a single-digit-% ceiling, without the full §5 test
+suite, would violate the spirit of the consensus-neutrality directive.
