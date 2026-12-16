@@ -1339,3 +1339,64 @@ over the *web* file. The open question is whether 12 heights/s is intrinsic (per
 height commit/fsync) or contention with the sync path; `ProcessNextHeight` is only
 30% busy, so ~58 ms per height is spent outside the function, which points at
 scheduling or I/O rather than the work itself.
+
+## 13. Where the web indexer's time actually goes (`webpviso`, Dec 16 03:00-03:17Z)
+
+The isolated leg (chain frozen with `-maxconnections=0`, worker grinding its own
+backlog) with the eight new `ProcessNextHeight` timers. **130,417 heights at
+144.9 heights/s, 100% occupancy** - the worker was busy every millisecond, which
+is what makes this decomposition trustworthy.
+
+| stage | total | mean | median | p95 | share |
+|---|---|---|---|---|---|
+| **`Write commit`** (`writeTx.Commit()`) | **856.30 s** | 6.566 ms | 3.730 | 13.68 | **95.2%** |
+| `Read txn commit` | 13.25 s | 0.102 ms | 0.030 | 0.130 | 1.5% |
+| `Barteron upserts` (read `Chain`/`Transactions` from main) | 8.80 s | 0.067 ms | 0.040 | 0.070 | 1.0% |
+| `ProcessTags (Select)` | 3.89 s | 0.419 ms | 0.040 | 1.750 | 0.4% |
+| `ProcessSearchContent (Select/Prepare/Upsert)`, `ProcessTags (Prepare/Upsert)` | 1.84 s | - | - | - | 0.2% |
+| **`Pin identity`** (`ChainActive()`, the cs_main read) | **0.11 s** | 0.001 ms | 0.000 | 0.010 | **0.01%** |
+| `Recheck after read` / `Recheck after write` | 0.00 s | 0.000 ms | 0.000 | 0.000 | 0.00% |
+| `SetCurrentHeight`, `Write txn open`, `Read txn open` | 0.24 s | - | - | - | 0.03% |
+
+### What this kills, and what it points at
+
+- **S6b, the hand-off ring, is dead.** Everything it would remove - the two
+  SELECTs from main and the two `cs_main` identity checks - is **1.4%** of the
+  worker's time combined. The `cs_main` reads are 0.01%: uncontended, they cost
+  nothing. There is no lock to bypass and no read to skip.
+- **The barteron main-reads are 1.0%.** Also not worth a redesign.
+- **95.2% is one thing: `writeTx.Commit()`.** One commit per height, and its
+  median alone (3.73 ms) is 94% of a typical height's 3.98 ms median.
+
+### What the commit cost is made of, and the one thing still unknown
+
+`synchronous` is **1 (NORMAL)** for the whole run and **zero cap checkpoints
+fired**, so this is not durability waiting and not our checkpoint path - it is
+`sqlite3_exec("COMMIT TRANSACTION")` itself. The distribution matters:
+
+| | value |
+|---|---|
+| minimum | **2.14 ms** |
+| median | 3.73 ms |
+| p90 / p99 | 11.56 / 22.81 ms |
+| maximum | 2,410 ms |
+
+**Even the cheapest commit in 130,417 costs 2.14 ms.** That floor is the
+amortisable part: a commit that writes almost nothing still pays it. If the
+remainder is proportional to the pages the height dirtied, batching several
+heights into one transaction saves the floor per height and nothing else; if a
+material part of the 3.73 ms median is also fixed, batching saves more. Only a
+measurement settles it, and it is cheap: add a batch-size knob to the webpp
+write phase, run the same isolated leg, compare heights/s.
+
+That is the next change, and it is an architectural one in the sense that
+matters here - it removes per-height work from a component that is otherwise
+embarrassingly parallel, rather than tuning a buffer. Expected shape: the
+backlog that clears in ~1.6 h today (825,300 heights at 144.9/s) clearing in
+minutes if the floor dominates.
+
+Caution carried forward: during IBD the worker still only managed ~12 heights/s
+against this 144.9. Batching cuts the *number* of commits, so it also cuts the
+worker's I/O footprint against the sync path - which is the plausible mechanism
+for the IBD starvation - but that has to be re-measured under contention, not
+assumed from this isolated number.
