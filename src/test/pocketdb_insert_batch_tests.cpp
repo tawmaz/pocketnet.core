@@ -235,6 +235,68 @@ namespace pocketdb_insert_batch_tests
     // Strings look like the workload's (64 hex chars) but are unique and
     // deterministic; one explicit transaction keeps the bulk insert fast.
     // This only ever runs in the bench suite.
+    // Dose-response knob for the "indexes are the write amplification" question.
+    //
+    // main.sqlite3 carries 44 secondary indexes; a block's insert touches ~480
+    // B-tree operations of which roughly 60% is index maintenance rather than
+    // the rows themselves. Before moving any of that data to another store
+    // (separate SQLite files, or LevelDB), measure what the indexes actually
+    // cost: drop a tier of them here and compare ms/block against the full
+    // schema. If removing indexes does not move the number, the whole direction
+    // is dead and no migration can pay for itself.
+    //
+    // POCKETDB_INSERT_DROP_INDEXES is a comma-separated list of exact index
+    // names to drop before the timed inserts. Explicit names rather than a
+    // policy tier, because the answer turned out to depend on something the
+    // schema cannot tell you:
+    //
+    //   * 25 of the 44 schema indexes are named in an `indexed by` hint
+    //     somewhere in the codebase (39 distinct names across the repositories).
+    //     SQLite's INDEXED BY is a hard requirement, not a suggestion: a query
+    //     that names a missing index fails. The first attempt at this ladder
+    //     dropped TxOutputs_TxId_Number_AddressId and the insert path threw,
+    //     because InsertTransactionOutputs() itself contains
+    //     `not exists (select 1 from TxOutputs indexed by
+    //     TxOutputs_TxId_Number_AddressId ...)` - the writer reads the index it
+    //     is writing to, once per output row.
+    //   * so only indexes no query names can be dropped for free. There are 18
+    //     of those, nine of them on Transactions (the table with ten indexes).
+    //
+    // Deriving the two lists:
+    //   grep -rhoE "indexed by [A-Za-z_]+" --include=*.cpp src | awk '{print $3}' | sort -u
+    //   select name from sqlite_master where type='index' and sql is not null
+    //
+    // sqlite_autoindex_* entries back PRIMARY KEY / UNIQUE constraints and are
+    // never dropped.
+    static void DropSchemaIndexes(SQLiteDatabase& db, const string& csv)
+    {
+        vector<string> names;
+        size_t pos = 0;
+        while (pos <= csv.size()) {
+            const size_t comma = csv.find(',', pos);
+            const string one = csv.substr(pos, comma == string::npos ? string::npos : comma - pos);
+            if (!one.empty())
+                names.push_back(one);
+            if (comma == string::npos)
+                break;
+            pos = comma + 1;
+        }
+
+        size_t dropped = 0;
+        for (const auto& n : names) {
+            const string sql = "drop index if exists " + n;
+            if (sqlite3_exec(db.m_db, sql.c_str(), nullptr, nullptr, nullptr) != SQLITE_OK)
+                throw runtime_error("drop index " + n + " failed: " + string(sqlite3_errmsg(db.m_db)));
+            ++dropped;
+        }
+        if (dropped) {
+            string list;
+            for (const auto& n : names)
+                list += (list.empty() ? "" : ", ") + n;
+            BOOST_TEST_MESSAGE("dropped " << dropped << " indexes: " << list);
+        }
+    }
+
     static void PrePopulateRegistry(SQLiteDatabase& db, size_t rows)
     {
         if (rows == 0)
@@ -1241,6 +1303,8 @@ namespace pocketdb_insert_batch_tests
         const int rounds = max(1, roundsEnv ? atoi(roundsEnv) : 1);
         const char* variantsEnv = getenv("POCKETDB_INSERT_VARIANTS");
         const string variants = (variantsEnv && *variantsEnv) ? variantsEnv : "prod,batch,rowid";
+        const char* dropEnv = getenv("POCKETDB_INSERT_DROP_INDEXES");
+        const string dropIndexes = (dropEnv && *dropEnv) ? dropEnv : "";
         const char* prepopEnv = getenv("POCKETDB_INSERT_PREPOP");
         const size_t prepop = prepopEnv ? (size_t)atoll(prepopEnv) : 0;
 
@@ -1330,6 +1394,7 @@ namespace pocketdb_insert_batch_tests
                 const fs::path base = GetDataDir() / ("insert_bench_" + variant);
                 fs::remove_all(base);
                 ScratchDb scratch(base, "bench");
+                DropSchemaIndexes(*scratch.db, dropIndexes);
                 if (prepop > 0)
                     PrePopulateRegistry(*scratch.db, prepop);
 
