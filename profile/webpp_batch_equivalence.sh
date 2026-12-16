@@ -103,15 +103,17 @@ run_leg() {  # $1 = batch value, $2 = label
 }
 
 # ---- main ----
-if pgrep -f "^/.*pocketcoind" >/dev/null; then
+if ps -eo comm= | grep -q "^pocketcoind"; then
     log "ERROR: a node is running - stop it first"; exit 1
 fi
 
 BASE=$(cursor)
+# A fresh datadir whose web worker never ran has an empty System table -> NA.
+# The worker starts from GetCurrentHeight()=0, so the baseline is 0.
+[ "$BASE" = "NA" ] && BASE=0
 CHAIN=$("$CLI" -datadir="$DATADIR" getblockcount 2>/dev/null || echo NA)
 log "=== Step 3 equivalence: N=$N, daemon=$BIN"
-log "baseline cursor=$BASE chain=$CHAIN backlog=$(( ${BASE:-0} > 0 ? CHAIN - BASE : 0 ))"
-[ "$BASE" = "NA" ] && { log "ERROR: no web cursor - is web.sqlite3 present?"; exit 1; }
+log "baseline cursor=$BASE chain=$CHAIN backlog=$(( CHAIN - BASE ))"
 
 cp "$DATADIR/pocketdb/web.sqlite3" "$OUT/web.baseline.sqlite3"
 
