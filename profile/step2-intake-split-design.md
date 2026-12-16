@@ -133,6 +133,47 @@ the 64 MB cap covers it).
 | **2b** | Intake/connect split: queue + connect thread + §3.1/§3.2 moves. | The 3–8% throughput ceiling | High — threading refactor; needs TSAN + reorg-under-load + equivalence suites |
 | **2c** | Pre-validation worker pool (parallel `CheckBlock`). | Marginal over 2b (intake already overlaps connect); measure first | Deferred until 2b data says it's needed |
 
+### 2b.2 design finding (2026-12-16): the net_processing caller requires SYNCHRONOUS connect
+
+The design phase for 2b.2 hit a hard constraint that makes it an
+**interface redesign, not a surgical patch**. `HandleBlockMessage`
+(`net_processing.cpp:3731`) calls `ProcessNewBlock` and then *immediately*,
+synchronously, reads state that only exists once the block is fully connected:
+
+```cpp
+m_chainman.ProcessNewBlock(state, ..., &fNewBlock);
+if (fNewBlock) pfrom.nLastBlockTime = GetTime();
+else { LOCK(cs_main); mapBlockSource.erase(pblock->GetHash()); }
+LOCK(cs_main);
+if (pindex->IsValid(BLOCK_VALID_TRANSACTIONS))   // needs ConnectBlock DONE
+    MarkBlockAsReceived(pblock->GetHash());       // clears in-flight download state
+```
+
+`fNewBlock`, `pindex->IsValid(BLOCK_VALID_TRANSACTIONS)`, and
+`MarkBlockAsReceived` all require `AcceptBlock` **and** `ConnectBlock` (inside
+`ActivateBestChain`) to have completed before `ProcessNewBlock` returns. If the
+connect half moved to another thread, the block would not yet be
+`BLOCK_VALID_TRANSACTIONS`, `MarkBlockAsReceived` would be skipped, and
+download-state tracking (in-flight marks, `mapBlockSource`) would break —
+risking redundant re-downloads and stale peer state.
+
+**There is no narrow path around this.** Any split that lets intake run while
+connect is stalled must move `ActivateBestChain` off the caller's synchronous
+path, which breaks the caller's invariants. Keeping `ProcessNewBlock` fully
+synchronous preserves them but keeps the TRUNCATE stall on `b-msghand` (the
+status quo). So 2b.2 means redesigning the `net_processing` ↔ `validation`
+interface to be async-aware — the same problem Bitcoin Core solved with its
+validation interface (28+), across many PRs — not a flag-gated patch.
+
+Combined with the refuted checkpoint diagnosis (the cap regime is a
+near-optimal equilibrium; the ~25% TRUNCATE stall is not recoverable), 2b.2's
+payoff is ~8–10% throughput (offloading ~2–3 ms/block of intake) plus a
+cosmetic liveness win (the node is connect/DB-bound, not supply-bound, so
+keeping downloads alive during a stall does not raise the connect rate). The
+risk/effort (days, consensus-sensitive threading, full TSAN + reorg +
+equivalence + 4 h suite) is disproportionate to that payoff. Recorded here so
+the decision is made with the true scope, not the original §4 estimate.
+
 > **2a IMPLEMENTED + MEASURED 2026-12-16** (`c238a334` on `db_optimization`):
 > commits over cap set an atomic `m_checkpoint_due` flag instead of running
 > the TRUNCATE inline; `RunDueCheckpoint()` consumes it at the boundary after
