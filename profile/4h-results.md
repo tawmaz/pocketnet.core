@@ -1,5 +1,13 @@
 # 4-hour baseline vs Phase 1 vs Phase 2 — controlled sync experiment
 
+> **Standing directive (2026-12-16): no further buffer-size experiments.**
+> `-sqlcachesize`, `-dbcache`, `-sqlwalcap`, `-sqlwalflush` and friends are
+> closed. They measure one machine's RAM against another's I/O and do not
+> generalise; the remaining wins are architectural — code off the critical
+> path, and parallelism where a component is starved rather than busy. See
+> `AGENTS.md` at the repository root.
+
+
 **Date:** 2026-12-04/05 (UTC)
 **Repo:** `/root/pocketnet.core` (PocketNet Core v0.22.21, mainnet)
 **Script:** `profile/run-4h-test.sh` (same conditions for every scenario)

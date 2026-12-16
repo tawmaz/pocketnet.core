@@ -1,5 +1,13 @@
 # Sync bottleneck after the storage migration — 2026-12-14
 
+> **Standing directive (2026-12-16): no further buffer-size experiments.**
+> `-sqlcachesize`, `-dbcache`, `-sqlwalcap`, `-sqlwalflush` and friends are
+> closed. They measure one machine's RAM against another's I/O and do not
+> generalise; the remaining wins are architectural — code off the critical
+> path, and parallelism where a component is starved rather than busy. See
+> `AGENTS.md` at the repository root.
+
+
 Branch: `syncing_performance_optimization` @ `445f7f2a` (testnet node, iSCSI storage)
 Measurements below were taken live at heights ~1.71–1.73 M with `-debug=bench` enabled
 at runtime via RPC (`logging ["+bench"]`) — no restart was needed.
