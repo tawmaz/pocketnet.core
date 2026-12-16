@@ -509,6 +509,13 @@ Already isolated and priced in `webpviso` (`bdd5ec7d`,
 > for-validation regains value) and Step 2's scope must be re-evaluated
 > before proceeding. Piggybacks on the resume-sync for free.
 >
+> **Pre-flight RESOLVED 2026-12-16:** the live mainnet header chain stands at
+> **4,156,290** — well past 3,454,494. The assumevalid block is in the header
+> chain with chainwork ≥ `nMinimumChainWork`, so `fScriptChecks` is false for
+> every block more than 2 weeks behind the best header, §1's conclusion
+> holds (Bitcoin-style for-validation has no script work to overlap across
+> mainnet IBD below 3.45 M), and Step 2's scope stands as written.
+>
 > **Step 2 status:** per the review corrections (items 5, 6 above), Step 2
 > requires a **design pass before implementation** — the `InsertTransactions`
 > ownership question and the checkpoint BUSY policy are unresolved, and it is
