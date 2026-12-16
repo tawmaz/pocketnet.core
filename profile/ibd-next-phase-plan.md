@@ -567,6 +567,9 @@ Already isolated and priced in `webpviso` (`bdd5ec7d`,
 | 08:02 | **Pre-flight #4 resolved: live header chain = 4,156,290 > 3,454,494** — assumevalid fires, §1 conclusion holds. |
 | 08:15 | Step 3 batched `ProcessNextHeight` written (spliced, not yet compiled — no compiles during sync). Equivalence harness + Step 2 design doc committed (`f595d639`, `f70199f1`). |
 | ~10:25 | (expected) sync reaches 1,071,000 → stop node → faithful 1b phase (b) at 1.07 M. |
+| 10:01 | Sync reached 1,071,533; node stopped cleanly; log archived (`resume-sync.debug.log.gz`). |
+| 10:05 | **Faithful Step 1b (phase b): 4.983 ms/height mean** at h=1,068,000-1,068,999 (Registry 6.29 M, node pragmas mirrored) — gate PASS under every reading; era effect ~5x the lower bound. Repeat-diagnostic caveat recorded: python upper bound ~2.93 ms/call vs node-implied ~1-1.5 ms; the attribution leg is the acceptance evidence (`8ff34908`). |
+| 10:06 | Attribution leg launched: `pocketcoind-step1a` + `-debug=bench` from h=1,071,653, 25 min. (Script H0 bug: rate line will read garbage; real start height 1,071,653 — fix after the leg.) |
 | ~10:40 | Attribution leg: `pocketcoind-step1a` + `-debug=bench`, 25 min from 1.071 M. Baseline: tipbench via `leg_stages.py` (Connect 18.47 / Accept SQLite 13.66 / Checking rewards 2.96 / Sanity 2.14 / Load 0.62). |
 | ~11:25 | Build `pocketcoind-webb` (Step 1a + Step 3). |
 | ~12:00 | 4 h mainnet A/B: `TIP_DAEMON=bin/pocketcoind-step1a run-4h-test.sh tip` + watcher. Matched-height vs `tip`; supply caveat per AGENTS.md (afternoon windows can be supply-bound — watcher samples blk/min). |
