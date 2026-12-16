@@ -339,6 +339,49 @@ counter. A cheap diagnostic — log cursor-vs-tip every N heights, or expose it 
 would be needed to say whether `-webpauseibd` protects against unbounded lag at
 higher block rates or only moves the cost around.
 
+## `tipcap0`: what `-sqlwalcap=0` costs (Dec 15 21:24Z → Dec 16 01:24Z)
+
+The cap checkpoint measured 36.6% of the `tip` window, so the obvious question
+was whether our explicit regime beats SQLite's built-in checkpointing at all.
+`-sqlwalcap=0` makes `maybeCheckpoint()` return immediately (`SQLiteDatabase.cpp:963`)
+and hands checkpointing back to SQLite's auto-checkpoint. Same frozen binary,
+fresh datadir, same 4 h window.
+
+| | `tipcap0` (cap off) | `tip` (512 MB cap) |
+|---|---|---|
+| blocks / window | 820,222 / 14,407 s | 1,103,721 / 14,452 s |
+| rate | **56.93 blk/s** | 76.37 blk/s (**−25.5%**) |
+| **matched height 820,308** | 14,407 s | ~9,526 s → **`tip` 1.51x faster** |
+| WAL high-water | **4.2–17.3 MiB** | 496 MiB |
+| our cap checkpoints | 0 | 936 |
+| RSS peak | 3,309 MB | 3,546 MB |
+| pocketdb at stop | 2.77 GiB at h=820,308 | — |
+| errors | 0 locked / 0 incomplete / 0 payload failures | 0 |
+
+**Answer: the 512 MB cap regime is worth about 1.5x.** With the cap off, SQLite
+checkpoints whenever the WAL passes ~1,000 pages, so the file never leaves the
+4–17 MiB range and the checkpoint work happens in small frequent PASSIVE passes
+on whichever thread committed. That is *more* total work than our 936 large
+TRUNCATEs, not less.
+
+This corrects a mid-run reading from the same night: at +5,400 s the two looked
+within ~5% in the then-current height band, which would have made the result
+neutral. `tipcap0` ran at a steady 57–61 blk/s throughout while `tip` varied
+58–122 and averaged 76 — the gap only shows up over the full window. **Partial
+windows are not usable for this comparison**; `tip`'s rate curve is
+non-monotonic and band-to-band matching across runs is unreliable.
+
+What it means for the plan: the 36.6% is not waste. You cannot remove the
+checkpoint work, only reshape it — and the reshape SQLite offers is 25% worse.
+So "move the truncation off the commit path" still has a ceiling worth chasing,
+but the prize is bounded by how much of that 36.6% can be moved rather than
+eliminated.
+
+Evidence gap worth noting: `tipcap0`'s `debug.log` was deleted when the next
+scenario wiped the datadir, so its per-checkpoint timings did not survive (the
+harness has no archive step). Its `stdout` and the watcher samples did. Fix
+queued for the harness between runs, not during one.
+
 ## `tipbench` / `tipnobench`: the mainnet accept-path split (Dec 15, 15:55–16:24Z)
 
 Every mainnet row so far ran without `-debug=bench`, so the accept path had only
