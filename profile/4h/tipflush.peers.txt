@@ -1,0 +1,6 @@
+== getconnectioncount
+== getnettotals
+== getpeerinfo
+== getmemoryinfo
+== getblockcount
+== getchaintips

@@ -466,6 +466,84 @@ write-bound** — which is fine for this experiment (per-block stage costs do no
 depend on how fast blocks arrive) but means these two legs must never be quoted
 as throughput results.
 
+## `step1a 4h`: the Step 1a regression + matched-height run (Dec 16, 11:02–15:03Z)
+
+Fresh datadir (harness-wiped), `bin/pocketcoind-step1a` (Step 1a: one-slot
+`scoresData` cache + E4 block/payload hand-off + empty-`GetAccountsData`
+fast path; `68d2abe0`), `tip` scenario flags (`-sqlsync=normal
+-sqlcachesize=512`), DURATION=14400. Same binary family and flags as the
+Dec-14 `tip` baseline row.
+
+| | `step1a 4h` | `tip` (Dec 14 baseline) |
+|---|---|---|
+| window | 11:02:29 → 15:02:59 (14,430 s) | 18:05:43 → 22:06Z (14,452 s) |
+| height | 1,408 → **1,048,033** (died=0) | 240 → 1,103,961 |
+| window rate | **72.53 blk/s** | 76.37 blk/s |
+| matched height 1,048,033 | 14,430 s | ~11,146 s → **1.295x** |
+| cap checkpoints | **806, busy=0, skipped=0** | 936, busy=0 |
+| RSS peak | 3,562 MB | 3,546 MB |
+| WAL | ≤ cap throughout | peaked 496 MB |
+| errors | 3 benign startup missing-file lines | — |
+
+### The Step 1a machinery, measured over 1.05 M blocks
+
+From the run's own (unconditional) diagnostics:
+
+- **`scoresCache: hits=944,998 misses=0`** — the one-slot cache served every
+  single `Winners` query after the first block. Zero misses across the run.
+- **`E4 hand-off: cache=881,230 direct=163,769 reread=1`** — 84.3% of
+  connects were served the checked block + payload from the intake hand-off
+  cache, 15.7% forwarded directly by `ActivateBestChain`, and exactly **one**
+  block in 1.05 M fell back to `ReadBlockFromDisk`/`Accessor::GetBlock`.
+  `handoffSize` stayed at 7–28 entries (memory bounded as designed).
+
+### The matched-height number is supply-confounded — do not quote it as a regression
+
+The 1.295x matched-height deficit against the Dec-14 evening baseline cannot
+be attributed to the code:
+
+| height band | `tip` blk/s | `step1a` blk/s |
+|---|---:|---:|
+| 1k–250k | 106.2 | **133.0** |
+| 250k–500k | 63.6 | 50.1 |
+| 500k–750k | **138.1** | 99.2 |
+| 750k–1000k | **138.0** | 83.2 |
+| 1000k–1048k | 40.3 | 24.2 |
+
+- **step1a was FASTER in the first band** (133.0 vs 106.2) — the bands where
+  the per-block savings (−2.45 ms `Checking rewards`, −0.49 ms `Load block
+  from disk`, plus the E4 skips) are the largest fraction of cheap early
+  blocks.
+- The deficit opens exactly where the **evening supply peaked** (tip's
+  138 blk/s bands vs today's 83–99). tip's own curve swung 3.4x within its
+  run (63.6 → 138 → 40.3): supply dominated both runs, and the two runs drew
+  different supply regimes (evening vs midday, different days, different peer
+  availability). AGENTS.md already warns afternoon/evening rates are not
+  comparable across runs.
+- The per-block evidence is unambiguous and same-night: the attribution leg
+  (37,169 blocks) showed `Checking rewards` 2.96 → 0.51 ms/blk (−83%) and
+  `Load block from disk` 0.62 → 0.13 (−79%) with 100% cache hit rate, and the
+  old-binary control on the same datadir was **slower on every stage**
+  (Accept SQLite 20.27 vs 17.76, Connect 26.29 vs 21.80) — the residual
+  stage inflation is the resumed-datadir state, not the change.
+- No mechanism exists for a 23% slowdown: Step 1a adds no work to any write
+  path; its only changes are a cache read, a hand-off map lookup, and a
+  skipped duplicate query.
+
+**Verdict: regression check CLEAN (1,048,033 blocks, died=0, busy=0, one
+disk re-read, zero misses, bounded memory). Rate question deferred to the
+same-night A/B pair (ctrl2 vs step1a2, bench on, adjacent bands) whose
+results follow in the execution log.**
+
+### File-hygiene note
+
+The watcher names its log by scenario, so this run **overwrote
+`4h/tip.watch.log`** (the Dec-14 baseline's watcher samples are gone as a
+file; its heartbeat timeline survives as `4h/tip_baseline_runlog_dec14.txt`,
+copied out of `/root` before it could be lost). This run's samples are in
+`4h/step1a_4h.watch.log`; the bench-off debug.log is
+`4h/step1a_4h.debug.log.gz`.
+
 ## Not measured in the December run (next session's starting list)
 
 - `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned

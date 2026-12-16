@@ -1,0 +1,264 @@
+0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+2026-12-15T21:23:20Z Pocketnet Core version 0.23.0-b37e56dd-dirty (release build)
+2026-12-15T21:23:20Z Assuming ancestors of block ddfe32b9030c2ed7f44a0facdb8b616f1e4ed586f512a26babd8794682756766 have valid signatures.
+2026-12-15T21:23:20Z Setting nMinimumChainWork=0000000000000000000000000000000000000000000000bd46f7f896eadfed01
+2026-12-15T21:23:20Z Using the 'sse4(1way),sse41(4way),avx2(8way)' SHA256 implementation
+2026-12-15T21:23:20Z Using RdSeed as additional entropy source
+2026-12-15T21:23:20Z Using RdRand as an additional entropy source
+2026-12-15T21:23:21Z Default data directory /root/.pocketcoin
+2026-12-15T21:23:21Z Using data directory /root/.pocketcoin-test
+2026-12-15T21:23:21Z Config file: /root/.pocketcoin-test/pocketcoin.conf (not found, skipping)
+2026-12-15T21:23:21Z Command-line arg: addnode="192.168.1.20:37070"
+2026-12-15T21:23:21Z Command-line arg: datadir="/root/.pocketcoin-test"
+2026-12-15T21:23:21Z Command-line arg: rest=""
+2026-12-15T21:23:21Z Command-line arg: sqlcachesize="512"
+2026-12-15T21:23:21Z Command-line arg: sqlsync="normal"
+2026-12-15T21:23:21Z Command-line arg: sqlwalcap="0"
+2026-12-15T21:23:21Z Command-line arg: static=""
+2026-12-15T21:23:21Z Using at most 125 automatic connections (524288 file descriptors available)
+2026-12-15T21:23:21Z Using 16 MiB out of 32/2 requested for signature cache, able to store 524288 elements
+2026-12-15T21:23:21Z Using 16 MiB out of 32/2 requested for script execution cache, able to store 524288 elements
+2026-12-15T21:23:21Z Script verification uses 9 additional threads
+2026-12-15T21:23:21Z init message: Loading Pocket DB...
+2026-12-15T21:23:21Z SQLite usage version: 3042000
+2026-12-15T21:23:21Z scheduler thread start
+2026-12-15T21:23:21Z SQLite journal_mode value: wal
+2026-12-15T21:23:21Z SQLite synchronous value: 1
+2026-12-15T21:23:21Z SQLite cache_size (main:W): -524288
+2026-12-15T21:23:21Z init message: Updating Pocket DB `main.sqlite3` structure..
+2026-12-15T21:23:21Z Updating Pocket DB `main.sqlite3` structure..
+2026-12-15T21:23:21Z Migrating moderation juries
+2026-12-15T21:23:21Z SQLite cache_size (web:W): -524288
+2026-12-15T21:23:21Z init message: Updating Pocket DB `web.sqlite3` structure..
+2026-12-15T21:23:21Z Updating Pocket DB `web.sqlite3` structure..
+2026-12-15T21:23:21Z Migrating search index
+2026-12-15T21:23:21Z SQLite database version: 3
+2026-12-15T21:23:21Z Using random cookie authentication.
+2026-12-15T21:23:21Z Generated RPC authentication cookie /root/.pocketcoin-test/.cookie
+2026-12-15T21:23:21Z HTTP: starting Main worker threads: 4
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z HTTP: starting Public HTTP worker threads: GET: 4, POST: 2
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z HTTP: starting Public HTTPS worker threads: GET: 4, POST: 2
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z HTTP: starting Static worker threads: 1
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z HTTP: starting Rest worker threads: 1
+2026-12-15T21:23:21Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:21Z Using wallet directory /root/.pocketcoin-test
+2026-12-15T21:23:21Z init message: Verifying wallet(s)...
+2026-12-15T21:23:21Z Using BerkeleyDB version Berkeley DB 5.3.28: (September  9, 2013)
+2026-12-15T21:23:21Z Using wallet /root/.pocketcoin-test/wallet.dat
+2026-12-15T21:23:21Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-15T21:23:21Z init message: Loading banlist...
+2026-12-15T21:23:21Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/banlist.dat
+2026-12-15T21:23:21Z Invalid or missing banlist.dat; recreating
+2026-12-15T21:23:21Z SetNetworkActive: true
+2026-12-15T21:23:21Z Using /16 prefix for IP bucketing
+2026-12-15T21:23:21Z Cache configuration:
+2026-12-15T21:23:21Z * Using 2.0 MiB for block index database
+2026-12-15T21:23:21Z * Using 8.0 MiB for chain state database
+2026-12-15T21:23:21Z * Using 160.0 MiB for in-memory UTXO set (plus up to 286.1 MiB of unused mempool space)
+2026-12-15T21:23:21Z init message: Loading block index...
+2026-12-15T21:23:21Z Switching active chainstate to Chainstate [ibd] @ height -1 (null)
+2026-12-15T21:23:21Z Opening LevelDB in /root/.pocketcoin-test/blocks/index
+2026-12-15T21:23:22Z Opened LevelDB successfully
+2026-12-15T21:23:22Z Using obfuscation key for /root/.pocketcoin-test/blocks/index: 0000000000000000
+2026-12-15T21:23:22Z LoadBlockIndexDB: last block file = 0
+2026-12-15T21:23:22Z LoadBlockIndexDB: last block file info: CBlockFileInfo(blocks=0, size=0, heights=0...0, time=1970-01-01...1970-01-01)
+2026-12-15T21:23:22Z Checking all blk files are present...
+2026-12-15T21:23:22Z Initializing databases...
+2026-12-15T21:23:22Z Opening LevelDB in /root/.pocketcoin-test/chainstate
+2026-12-15T21:23:22Z Opened LevelDB successfully
+2026-12-15T21:23:22Z Wrote new obfuscate key for /root/.pocketcoin-test/chainstate: cf5fc63bcf6e7e5e
+2026-12-15T21:23:22Z Using obfuscation key for /root/.pocketcoin-test/chainstate: cf5fc63bcf6e7e5e
+2026-12-15T21:23:22Z  block index             497ms
+2026-12-15T21:23:22Z init message: Loading wallet...
+2026-12-15T21:23:22Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-15T21:23:26Z loadblk thread start
+2026-12-15T21:23:26Z Failed to open mempool file from disk. Continuing anyway.
+2026-12-15T21:23:26Z block tree size = 1
+2026-12-15T21:23:26Z Best block: 00000fd0f6633d395541056e8adc32961e15f8133674b2e3937c4d210ced6f3f (0)
+2026-12-15T21:23:26Z loadblk thread exit
+2026-12-15T21:23:26Z WebPostProcessor: starting thread worker
+2026-12-15T21:23:26Z Staker worker thread started for "[default wallet]"
+2026-12-15T21:23:26Z Bound to 127.0.0.1:38084
+2026-12-15T21:23:26Z Bound to [::]:37070
+2026-12-15T21:23:26Z Bound to 0.0.0.0:37070
+2026-12-15T21:23:26Z init message: Loading P2P addresses...
+2026-12-15T21:23:26Z torcontrol thread start
+2026-12-15T21:23:26Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/peers.dat
+2026-12-15T21:23:26Z Invalid or missing peers.dat; recreating
+2026-12-15T21:23:26Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:26Z WebPostProcessor: pausing web indexing during initial block download (-webpauseibd=0 restores always-indexing)
+2026-12-15T21:23:26Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/anchors.dat
+2026-12-15T21:23:26Z 0 block-relay-only anchors will be tried for connections.
+2026-12-15T21:23:26Z init message: Starting network threads...
+2026-12-15T21:23:26Z net thread start
+2026-12-15T21:23:26Z dnsseed thread start
+2026-12-15T21:23:26Z 0 addresses found from DNS seeds
+2026-12-15T21:23:26Z dnsseed thread exit
+2026-12-15T21:23:26Z addcon thread start
+2026-12-15T21:23:26Z opencon thread start
+2026-12-15T21:23:26Z msghand thread start
+2026-12-15T21:23:26Z SQLite cache_size (main:R): -524288
+2026-12-15T21:23:26Z init message: Done loading
+2026-12-15T21:23:26Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155652, peer=0 (full-relay)
+2026-12-15T21:23:37Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155652, peer=1 (full-relay)
+2026-12-15T21:23:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155652, peer=2 (full-relay)
+2026-12-15T21:24:03Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155652, peer=3 (full-relay)
+2026-12-15T21:24:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155652, peer=4 (full-relay)
+2026-12-15T21:24:30Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155653, peer=6 (full-relay)
+2026-12-15T21:25:01Z Peer=3 is stalling block download, disconnecting
+2026-12-15T21:25:57Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155653, peer=8 (full-relay)
+2026-12-15T21:26:41Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155655, peer=9 (full-relay)
+2026-12-15T21:26:45Z PrevBlock cache at height 20000: 0 hits, 0 misses
+2026-12-15T21:26:48Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155655, peer=10 (full-relay)
+2026-12-15T21:27:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155655, peer=11 (full-relay)
+2026-12-15T21:27:18Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155656, peer=12 (full-relay)
+2026-12-15T21:27:27Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155656, peer=13 (full-relay)
+2026-12-15T21:27:28Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155656, peer=14 (block-relay)
+2026-12-15T21:28:19Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155656, peer=15 (block-relay)
+2026-12-15T21:29:01Z Peer=14 is stalling block download, disconnecting
+2026-12-15T21:29:03Z PrevBlock cache at height 40000: 0 hits, 0 misses
+2026-12-15T21:30:01Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155657, peer=16 (block-relay)
+2026-12-15T21:31:27Z PrevBlock cache at height 60000: 0 hits, 0 misses
+2026-12-15T21:31:40Z Peer=11 is stalling block download, disconnecting
+2026-12-15T21:32:06Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155660, peer=17 (full-relay)
+2026-12-15T21:35:13Z PrevBlock cache at height 80000: 0 hits, 0 misses
+2026-12-15T21:37:03Z Peer=17 is stalling block download, disconnecting
+2026-12-15T21:37:13Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155664, peer=18 (full-relay)
+2026-12-15T21:37:24Z Peer=18 is stalling block download, disconnecting
+2026-12-15T21:37:33Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155664, peer=19 (full-relay)
+2026-12-15T21:38:43Z PrevBlock cache at height 100000: 0 hits, 0 misses
+2026-12-15T21:40:34Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155668, peer=20 (full-relay)
+2026-12-15T21:42:16Z PrevBlock cache at height 120000: 20000 hits, 0 misses
+2026-12-15T21:43:26Z Peer=20 is stalling block download, disconnecting
+2026-12-15T21:43:36Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155670, peer=22 (full-relay)
+2026-12-15T21:45:18Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155672, peer=23 (full-relay)
+2026-12-15T21:45:41Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155673, peer=24 (full-relay)
+2026-12-15T21:46:07Z Peer=24 is stalling block download, disconnecting
+2026-12-15T21:46:12Z PrevBlock cache at height 140000: 40000 hits, 0 misses
+2026-12-15T21:46:40Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155674, peer=25 (full-relay)
+2026-12-15T21:46:50Z Peer=19 is stalling block download, disconnecting
+2026-12-15T21:47:17Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155674, peer=26 (full-relay)
+2026-12-15T21:50:58Z PrevBlock cache at height 160000: 60000 hits, 0 misses
+2026-12-15T21:52:04Z Peer=0 is stalling block download, disconnecting
+2026-12-15T21:52:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155678, peer=27 (full-relay)
+2026-12-15T21:52:27Z Peer=1 is stalling block download, disconnecting
+2026-12-15T21:52:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155680, peer=28 (full-relay)
+2026-12-15T21:52:45Z Leaving block file 0: CBlockFileInfo(blocks=166006, size=134216417, heights=0...166014, time=2019-01-21...2019-06-05)
+2026-12-15T21:53:24Z Peer=28 is stalling block download, disconnecting
+2026-12-15T21:53:26Z Peer=2 is stalling block download, disconnecting
+2026-12-15T21:53:28Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155680, peer=29 (full-relay)
+2026-12-15T21:53:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155680, peer=30 (full-relay)
+2026-12-15T21:53:49Z Peer=30 is stalling block download, disconnecting
+2026-12-15T21:53:59Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155681, peer=31 (full-relay)
+2026-12-15T21:56:46Z PrevBlock cache at height 180000: 80000 hits, 0 misses
+2026-12-15T21:57:49Z Peer=15 is stalling block download, disconnecting
+2026-12-15T21:57:50Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155688, peer=32 (block-relay)
+2026-12-15T21:58:22Z Peer=27 is stalling block download, disconnecting
+2026-12-15T21:58:40Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155688, peer=33 (full-relay)
+2026-12-15T21:59:01Z Peer=33 is stalling block download, disconnecting
+2026-12-15T21:59:25Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155691, peer=34 (full-relay)
+2026-12-15T22:05:28Z PrevBlock cache at height 200000: 100000 hits, 0 misses
+2026-12-15T22:15:51Z PrevBlock cache at height 220000: 120000 hits, 0 misses
+2026-12-15T22:21:54Z PrevBlock cache at height 240000: 140000 hits, 0 misses
+2026-12-15T22:26:50Z Leaving block file 1: CBlockFileInfo(blocks=91180, size=134168430, heights=165999...257203, time=2019-06-05...2019-08-08)
+2026-12-15T22:26:58Z Peer=29 is stalling block download, disconnecting
+2026-12-15T22:26:59Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155723, peer=35 (full-relay)
+2026-12-15T22:27:49Z PrevBlock cache at height 260000: 160000 hits, 0 misses
+2026-12-15T22:33:27Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155735, peer=36 (full-relay)
+2026-12-15T22:34:34Z PrevBlock cache at height 280000: 180000 hits, 0 misses
+2026-12-15T22:41:22Z PrevBlock cache at height 300000: 200000 hits, 0 misses
+2026-12-15T22:45:22Z Peer=34 is stalling block download, disconnecting
+2026-12-15T22:45:32Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155746, peer=38 (full-relay)
+2026-12-15T22:47:59Z PrevBlock cache at height 320000: 220000 hits, 0 misses
+2026-12-15T22:52:55Z PrevBlock cache at height 340000: 240000 hits, 0 misses
+2026-12-15T22:54:29Z Leaving block file 2: CBlockFileInfo(blocks=89823, size=134217109, heights=256780...347013, time=2019-08-08...2019-10-10)
+2026-12-15T23:00:30Z PrevBlock cache at height 360000: 260000 hits, 0 misses
+2026-12-15T23:02:19Z Peer=13 is stalling block download, disconnecting
+2026-12-15T23:02:42Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155764, peer=40 (full-relay)
+2026-12-15T23:16:21Z PrevBlock cache at height 380000: 280000 hits, 0 misses
+2026-12-15T23:35:31Z PrevBlock cache at height 400000: 300000 hits, 0 misses
+2026-12-15T23:47:35Z Leaving block file 3: CBlockFileInfo(blocks=70704, size=134217172, heights=347003...417715, time=2019-10-10...2019-11-28)
+2026-12-15T23:48:19Z PrevBlock cache at height 420000: 320000 hits, 0 misses
+2026-12-15T23:55:18Z PrevBlock cache at height 440000: 340000 hits, 0 misses
+2026-12-16T00:01:14Z PrevBlock cache at height 460000: 360000 hits, 0 misses
+2026-12-16T00:06:40Z PrevBlock cache at height 480000: 380000 hits, 0 misses
+2026-12-16T00:11:36Z PrevBlock cache at height 500000: 400000 hits, 0 misses
+2026-12-16T00:15:02Z Leaving block file 4: CBlockFileInfo(blocks=96954, size=134217308, heights=417697...514666, time=2019-11-28...2020-02-04)
+2026-12-16T00:16:12Z PrevBlock cache at height 520000: 420000 hits, 0 misses
+2026-12-16T00:20:34Z PrevBlock cache at height 540000: 440000 hits, 0 misses
+2026-12-16T00:22:22Z Peer=4 is stalling block download, disconnecting
+2026-12-16T00:22:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=45 (full-relay)
+2026-12-16T00:22:42Z Peer=31 is stalling block download, disconnecting
+2026-12-16T00:22:44Z Peer=8 is stalling block download, disconnecting
+2026-12-16T00:22:47Z Peer=26 is stalling block download, disconnecting
+2026-12-16T00:22:49Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=46 (full-relay)
+2026-12-16T00:22:49Z Peer=38 is stalling block download, disconnecting
+2026-12-16T00:23:01Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155839, peer=49 (full-relay)
+2026-12-16T00:23:08Z Peer=32 is stalling block download, disconnecting
+2026-12-16T00:23:17Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=50 (block-relay)
+2026-12-16T00:23:51Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=51 (full-relay)
+2026-12-16T00:23:52Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=52 (full-relay)
+2026-12-16T00:25:16Z Peer=46 is stalling block download, disconnecting
+2026-12-16T00:25:23Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155840, peer=53 (full-relay)
+2026-12-16T00:25:49Z PrevBlock cache at height 560000: 460000 hits, 0 misses
+2026-12-16T00:26:24Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155842, peer=54 (full-relay)
+2026-12-16T00:30:12Z PrevBlock cache at height 580000: 480000 hits, 0 misses
+2026-12-16T00:32:56Z Peer=53 is stalling block download, disconnecting
+2026-12-16T00:32:57Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155848, peer=55 (full-relay)
+2026-12-16T00:34:23Z PrevBlock cache at height 600000: 500000 hits, 0 misses
+2026-12-16T00:38:41Z PrevBlock cache at height 620000: 520000 hits, 0 misses
+2026-12-16T00:42:36Z Leaving block file 5: CBlockFileInfo(blocks=123640, size=134217491, heights=514667...638307, time=2020-02-04...2020-05-01)
+2026-12-16T00:43:05Z PrevBlock cache at height 640000: 540000 hits, 0 misses
+2026-12-16T00:45:19Z Peer=54 is stalling block download, disconnecting
+2026-12-16T00:45:26Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155866, peer=57 (full-relay)
+2026-12-16T00:47:30Z PrevBlock cache at height 660000: 560000 hits, 0 misses
+2026-12-16T00:52:37Z PrevBlock cache at height 680000: 580000 hits, 0 misses
+2026-12-16T00:54:00Z Peer=57 is stalling block download, disconnecting
+2026-12-16T00:54:02Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155874, peer=58 (full-relay)
+2026-12-16T00:57:45Z PrevBlock cache at height 700000: 600000 hits, 0 misses
+2026-12-16T00:59:07Z Peer=50 is stalling block download, disconnecting
+2026-12-16T00:59:16Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155881, peer=59 (block-relay)
+2026-12-16T01:02:21Z PrevBlock cache at height 720000: 620000 hits, 0 misses
+2026-12-16T01:06:28Z PrevBlock cache at height 740000: 640000 hits, 0 misses
+2026-12-16T01:10:27Z PrevBlock cache at height 760000: 660000 hits, 0 misses
+2026-12-16T01:11:02Z Leaving block file 6: CBlockFileInfo(blocks=124274, size=134216364, heights=638305...762582, time=2020-05-01...2020-07-26)
+2026-12-16T01:14:54Z PrevBlock cache at height 780000: 680000 hits, 0 misses
+2026-12-16T01:19:27Z PrevBlock cache at height 800000: 700000 hits, 0 misses
+2026-12-16T01:24:23Z PrevBlock cache at height 820000: 720000 hits, 0 misses
+2026-12-16T01:24:28Z tor: Thread interrupt
+2026-12-16T01:24:28Z Shutdown: In progress...
+2026-12-16T01:24:28Z opencon thread exit
+2026-12-16T01:24:28Z torcontrol thread exit
+2026-12-16T01:24:28Z addcon thread exit
+2026-12-16T01:24:28Z net thread exit
+2026-12-16T01:24:28Z msghand thread exit
+2026-12-16T01:24:30Z Staker worker thread stopped for "[default wallet]"
+2026-12-16T01:24:30Z WebPostProcessor: thread worker exit
+2026-12-16T01:24:30Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat started
+2026-12-16T01:24:30Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat completed (0.05s)
+2026-12-16T01:24:30Z scheduler thread exit
+2026-12-16T01:24:30Z Writing 0 unbroadcast transactions to disk.
+2026-12-16T01:24:30Z Dumped mempool: 3e-06s to copy, 0.024877s to dump
+2026-12-16T01:24:30Z FlushStateToDisk: write coins cache to disk (2540067 coins, 375255kB) started
+2026-12-16T01:24:34Z FlushStateToDisk: write coins cache to disk (2540067 coins, 375255kB) completed (3.66s)
+2026-12-16T01:24:34Z FlushStateToDisk: write coins cache to disk (0 coins, 23509kB) started
+2026-12-16T01:24:34Z FlushStateToDisk: write coins cache to disk (0 coins, 23509kB) completed (0.00s)
+2026-12-16T01:24:35Z Shutdown: done

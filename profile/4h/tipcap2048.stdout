@@ -1,0 +1,268 @@
+0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+2026-12-16T01:24:41Z Pocketnet Core version 0.23.0-b37e56dd-dirty (release build)
+2026-12-16T01:24:41Z Assuming ancestors of block ddfe32b9030c2ed7f44a0facdb8b616f1e4ed586f512a26babd8794682756766 have valid signatures.
+2026-12-16T01:24:41Z Setting nMinimumChainWork=0000000000000000000000000000000000000000000000bd46f7f896eadfed01
+2026-12-16T01:24:41Z Using the 'sse4(1way),sse41(4way),avx2(8way)' SHA256 implementation
+2026-12-16T01:24:41Z Using RdSeed as additional entropy source
+2026-12-16T01:24:41Z Using RdRand as an additional entropy source
+2026-12-16T01:24:41Z Default data directory /root/.pocketcoin
+2026-12-16T01:24:41Z Using data directory /root/.pocketcoin-test
+2026-12-16T01:24:41Z Config file: /root/.pocketcoin-test/pocketcoin.conf (not found, skipping)
+2026-12-16T01:24:41Z Command-line arg: addnode="192.168.1.20:37070"
+2026-12-16T01:24:41Z Command-line arg: datadir="/root/.pocketcoin-test"
+2026-12-16T01:24:41Z Command-line arg: rest=""
+2026-12-16T01:24:41Z Command-line arg: sqlcachesize="512"
+2026-12-16T01:24:41Z Command-line arg: sqlsync="normal"
+2026-12-16T01:24:41Z Command-line arg: sqlwalcap="2048"
+2026-12-16T01:24:41Z Command-line arg: static=""
+2026-12-16T01:24:41Z Using at most 125 automatic connections (524288 file descriptors available)
+2026-12-16T01:24:41Z Using 16 MiB out of 32/2 requested for signature cache, able to store 524288 elements
+2026-12-16T01:24:41Z Using 16 MiB out of 32/2 requested for script execution cache, able to store 524288 elements
+2026-12-16T01:24:41Z Script verification uses 9 additional threads
+2026-12-16T01:24:41Z init message: Loading Pocket DB...
+2026-12-16T01:24:41Z SQLite usage version: 3042000
+2026-12-16T01:24:41Z scheduler thread start
+2026-12-16T01:24:41Z SQLite journal_mode value: wal
+2026-12-16T01:24:41Z SQLite synchronous value: 1
+2026-12-16T01:24:41Z SQLite cache_size (main:W): -524288
+2026-12-16T01:24:41Z init message: Updating Pocket DB `main.sqlite3` structure..
+2026-12-16T01:24:41Z Updating Pocket DB `main.sqlite3` structure..
+2026-12-16T01:24:41Z Migrating moderation juries
+2026-12-16T01:24:41Z SQLite cache_size (web:W): -524288
+2026-12-16T01:24:41Z init message: Updating Pocket DB `web.sqlite3` structure..
+2026-12-16T01:24:41Z Updating Pocket DB `web.sqlite3` structure..
+2026-12-16T01:24:41Z PocketDb: WAL checkpoint (close) completed: wal 160712 -> 0 bytes in 0.048 s (TRUNCATE reports no frame counters)
+2026-12-16T01:24:41Z Migrating search index
+2026-12-16T01:24:41Z SQLite database version: 3
+2026-12-16T01:24:41Z Using random cookie authentication.
+2026-12-16T01:24:41Z Generated RPC authentication cookie /root/.pocketcoin-test/.cookie
+2026-12-16T01:24:41Z HTTP: starting Main worker threads: 4
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z HTTP: starting Public HTTP worker threads: GET: 4, POST: 2
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z HTTP: starting Public HTTPS worker threads: GET: 4, POST: 2
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z HTTP: starting Static worker threads: 1
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z HTTP: starting Rest worker threads: 1
+2026-12-16T01:24:41Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:41Z Using wallet directory /root/.pocketcoin-test
+2026-12-16T01:24:41Z init message: Verifying wallet(s)...
+2026-12-16T01:24:41Z Using BerkeleyDB version Berkeley DB 5.3.28: (September  9, 2013)
+2026-12-16T01:24:41Z Using wallet /root/.pocketcoin-test/wallet.dat
+2026-12-16T01:24:41Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-16T01:24:41Z init message: Loading banlist...
+2026-12-16T01:24:41Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/banlist.dat
+2026-12-16T01:24:41Z Invalid or missing banlist.dat; recreating
+2026-12-16T01:24:41Z SetNetworkActive: true
+2026-12-16T01:24:41Z Using /16 prefix for IP bucketing
+2026-12-16T01:24:41Z Cache configuration:
+2026-12-16T01:24:41Z * Using 2.0 MiB for block index database
+2026-12-16T01:24:41Z * Using 8.0 MiB for chain state database
+2026-12-16T01:24:41Z * Using 160.0 MiB for in-memory UTXO set (plus up to 286.1 MiB of unused mempool space)
+2026-12-16T01:24:41Z init message: Loading block index...
+2026-12-16T01:24:41Z Switching active chainstate to Chainstate [ibd] @ height -1 (null)
+2026-12-16T01:24:41Z Opening LevelDB in /root/.pocketcoin-test/blocks/index
+2026-12-16T01:24:41Z Opened LevelDB successfully
+2026-12-16T01:24:41Z Using obfuscation key for /root/.pocketcoin-test/blocks/index: 0000000000000000
+2026-12-16T01:24:41Z LoadBlockIndexDB: last block file = 0
+2026-12-16T01:24:41Z LoadBlockIndexDB: last block file info: CBlockFileInfo(blocks=0, size=0, heights=0...0, time=1970-01-01...1970-01-01)
+2026-12-16T01:24:41Z Checking all blk files are present...
+2026-12-16T01:24:41Z Initializing databases...
+2026-12-16T01:24:41Z Opening LevelDB in /root/.pocketcoin-test/chainstate
+2026-12-16T01:24:41Z Opened LevelDB successfully
+2026-12-16T01:24:41Z Wrote new obfuscate key for /root/.pocketcoin-test/chainstate: 1ce0e93aa6ba2db5
+2026-12-16T01:24:41Z Using obfuscation key for /root/.pocketcoin-test/chainstate: 1ce0e93aa6ba2db5
+2026-12-16T01:24:41Z  block index             208ms
+2026-12-16T01:24:41Z init message: Loading wallet...
+2026-12-16T01:24:41Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-16T01:24:43Z loadblk thread start
+2026-12-16T01:24:43Z Failed to open mempool file from disk. Continuing anyway.
+2026-12-16T01:24:43Z block tree size = 1
+2026-12-16T01:24:43Z Best block: 00000fd0f6633d395541056e8adc32961e15f8133674b2e3937c4d210ced6f3f (0)
+2026-12-16T01:24:43Z loadblk thread exit
+2026-12-16T01:24:43Z WebPostProcessor: starting thread worker
+2026-12-16T01:24:43Z Staker worker thread started for "[default wallet]"
+2026-12-16T01:24:43Z Bound to 127.0.0.1:38084
+2026-12-16T01:24:43Z torcontrol thread start
+2026-12-16T01:24:43Z Bound to [::]:37070
+2026-12-16T01:24:43Z Bound to 0.0.0.0:37070
+2026-12-16T01:24:43Z init message: Loading P2P addresses...
+2026-12-16T01:24:43Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/peers.dat
+2026-12-16T01:24:43Z Invalid or missing peers.dat; recreating
+2026-12-16T01:24:43Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:43Z WebPostProcessor: pausing web indexing during initial block download (-webpauseibd=0 restores always-indexing)
+2026-12-16T01:24:43Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/anchors.dat
+2026-12-16T01:24:43Z 0 block-relay-only anchors will be tried for connections.
+2026-12-16T01:24:43Z init message: Starting network threads...
+2026-12-16T01:24:43Z net thread start
+2026-12-16T01:24:43Z dnsseed thread start
+2026-12-16T01:24:43Z opencon thread start
+2026-12-16T01:24:43Z 0 addresses found from DNS seeds
+2026-12-16T01:24:43Z dnsseed thread exit
+2026-12-16T01:24:43Z addcon thread start
+2026-12-16T01:24:43Z msghand thread start
+2026-12-16T01:24:43Z SQLite cache_size (main:R): -524288
+2026-12-16T01:24:43Z init message: Done loading
+2026-12-16T01:24:43Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155912, peer=0 (full-relay)
+2026-12-16T01:25:04Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155912, peer=1 (full-relay)
+2026-12-16T01:25:07Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155912, peer=2 (full-relay)
+2026-12-16T01:25:07Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155912, peer=3 (full-relay)
+2026-12-16T01:25:41Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155912, peer=5 (full-relay)
+2026-12-16T01:26:02Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155913, peer=6 (full-relay)
+2026-12-16T01:26:09Z PocketDb: WAL checkpoint (cap) completed: wal 2147512952 -> 0 bytes in 2.656 s (TRUNCATE reports no frame counters)
+2026-12-16T01:26:34Z PrevBlock cache at height 20000: 0 hits, 0 misses
+2026-12-16T01:26:37Z PocketDb: WAL checkpoint (cap) completed: wal 2147578872 -> 0 bytes in 2.039 s (TRUNCATE reports no frame counters)
+2026-12-16T01:26:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155915, peer=7 (full-relay)
+2026-12-16T01:26:55Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155915, peer=8 (full-relay)
+2026-12-16T01:26:55Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155915, peer=9 (full-relay)
+2026-12-16T01:26:59Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155915, peer=10 (block-relay)
+2026-12-16T01:27:13Z PocketDb: WAL checkpoint (cap) completed: wal 2147500592 -> 0 bytes in 2.290 s (TRUNCATE reports no frame counters)
+2026-12-16T01:27:13Z New outbound peer connected: version=/Satoshi:0.22.20/, blocks=4155915, peer=11 (block-relay)
+2026-12-16T01:27:33Z PrevBlock cache at height 40000: 0 hits, 0 misses
+2026-12-16T01:27:50Z PocketDb: WAL checkpoint (cap) completed: wal 2147554152 -> 0 bytes in 2.743 s (TRUNCATE reports no frame counters)
+2026-12-16T01:28:24Z PocketDb: WAL checkpoint (cap) completed: wal 2147525312 -> 0 bytes in 1.862 s (TRUNCATE reports no frame counters)
+2026-12-16T01:28:36Z PrevBlock cache at height 60000: 0 hits, 0 misses
+2026-12-16T01:28:53Z PocketDb: WAL checkpoint (cap) completed: wal 2147653032 -> 0 bytes in 2.081 s (TRUNCATE reports no frame counters)
+2026-12-16T01:29:32Z PocketDb: WAL checkpoint (cap) completed: wal 2147661272 -> 0 bytes in 1.977 s (TRUNCATE reports no frame counters)
+2026-12-16T01:30:06Z PocketDb: WAL checkpoint (cap) completed: wal 2147607712 -> 0 bytes in 3.713 s (TRUNCATE reports no frame counters)
+2026-12-16T01:30:14Z PrevBlock cache at height 80000: 0 hits, 0 misses
+2026-12-16T01:30:39Z PocketDb: WAL checkpoint (cap) completed: wal 2147529432 -> 0 bytes in 2.128 s (TRUNCATE reports no frame counters)
+2026-12-16T01:31:07Z PocketDb: WAL checkpoint (cap) completed: wal 2147508832 -> 0 bytes in 2.054 s (TRUNCATE reports no frame counters)
+2026-12-16T01:31:30Z PrevBlock cache at height 100000: 0 hits, 0 misses
+2026-12-16T01:31:37Z PocketDb: WAL checkpoint (cap) completed: wal 2147496472 -> 0 bytes in 3.632 s (TRUNCATE reports no frame counters)
+2026-12-16T01:32:17Z PocketDb: WAL checkpoint (cap) completed: wal 2147644792 -> 0 bytes in 2.846 s (TRUNCATE reports no frame counters)
+2026-12-16T01:32:59Z PocketDb: WAL checkpoint (cap) completed: wal 2147541792 -> 0 bytes in 2.862 s (TRUNCATE reports no frame counters)
+2026-12-16T01:33:14Z PrevBlock cache at height 120000: 20000 hits, 0 misses
+2026-12-16T01:33:46Z PocketDb: WAL checkpoint (cap) completed: wal 2147661272 -> 0 bytes in 3.898 s (TRUNCATE reports no frame counters)
+2026-12-16T01:34:36Z PocketDb: WAL checkpoint (cap) completed: wal 2147632432 -> 0 bytes in 2.356 s (TRUNCATE reports no frame counters)
+2026-12-16T01:35:17Z PrevBlock cache at height 140000: 40000 hits, 0 misses
+2026-12-16T01:35:39Z PocketDb: WAL checkpoint (cap) completed: wal 2147496472 -> 0 bytes in 11.433 s (TRUNCATE reports no frame counters)
+2026-12-16T01:36:34Z PocketDb: WAL checkpoint (cap) completed: wal 2147512952 -> 0 bytes in 3.513 s (TRUNCATE reports no frame counters)
+2026-12-16T01:37:32Z PocketDb: WAL checkpoint (cap) completed: wal 2147533552 -> 0 bytes in 3.451 s (TRUNCATE reports no frame counters)
+2026-12-16T01:38:04Z PrevBlock cache at height 160000: 60000 hits, 0 misses
+2026-12-16T01:38:29Z PocketDb: WAL checkpoint (cap) completed: wal 2147624192 -> 0 bytes in 7.974 s (TRUNCATE reports no frame counters)
+2026-12-16T01:39:05Z Leaving block file 0: CBlockFileInfo(blocks=166008, size=134216929, heights=0...166007, time=2019-01-21...2019-06-05)
+2026-12-16T01:39:35Z PocketDb: WAL checkpoint (cap) completed: wal 2147607712 -> 0 bytes in 3.979 s (TRUNCATE reports no frame counters)
+2026-12-16T01:40:46Z PocketDb: WAL checkpoint (cap) completed: wal 2147500592 -> 0 bytes in 4.199 s (TRUNCATE reports no frame counters)
+2026-12-16T01:41:29Z PrevBlock cache at height 180000: 80000 hits, 0 misses
+2026-12-16T01:42:09Z PocketDb: WAL checkpoint (cap) completed: wal 2147521192 -> 0 bytes in 5.189 s (TRUNCATE reports no frame counters)
+2026-12-16T01:43:38Z PocketDb: WAL checkpoint (cap) completed: wal 2147550032 -> 0 bytes in 10.637 s (TRUNCATE reports no frame counters)
+2026-12-16T01:45:20Z PocketDb: WAL checkpoint (cap) completed: wal 2147706592 -> 0 bytes in 24.950 s (TRUNCATE reports no frame counters)
+2026-12-16T01:46:44Z PocketDb: WAL checkpoint (cap) completed: wal 2147916712 -> 0 bytes in 3.763 s (TRUNCATE reports no frame counters)
+2026-12-16T01:47:24Z PrevBlock cache at height 200000: 100000 hits, 0 misses
+2026-12-16T01:48:09Z PocketDb: WAL checkpoint (cap) completed: wal 2147512952 -> 0 bytes in 3.902 s (TRUNCATE reports no frame counters)
+2026-12-16T01:48:20Z Peer=0 is stalling block download, disconnecting
+2026-12-16T01:48:23Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155930, peer=13 (full-relay)
+2026-12-16T01:49:51Z PocketDb: WAL checkpoint (cap) completed: wal 2148135072 -> 0 bytes in 5.849 s (TRUNCATE reports no frame counters)
+2026-12-16T01:51:35Z PocketDb: WAL checkpoint (cap) completed: wal 2148003232 -> 0 bytes in 4.773 s (TRUNCATE reports no frame counters)
+2026-12-16T01:53:36Z PocketDb: WAL checkpoint (cap) completed: wal 2147644792 -> 0 bytes in 13.766 s (TRUNCATE reports no frame counters)
+2026-12-16T01:53:48Z Peer=13 is stalling block download, disconnecting
+2026-12-16T01:53:48Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155936, peer=14 (full-relay)
+2026-12-16T01:54:48Z PrevBlock cache at height 220000: 120000 hits, 0 misses
+2026-12-16T01:55:43Z PocketDb: WAL checkpoint (cap) completed: wal 2147607712 -> 0 bytes in 7.794 s (TRUNCATE reports no frame counters)
+2026-12-16T01:57:02Z PocketDb: WAL checkpoint (cap) completed: wal 2147768392 -> 0 bytes in 5.288 s (TRUNCATE reports no frame counters)
+2026-12-16T01:57:40Z PocketDb: WAL checkpoint (cap) completed: wal 2147747792 -> 0 bytes in 9.547 s (TRUNCATE reports no frame counters)
+2026-12-16T01:58:15Z PocketDb: WAL checkpoint (cap) completed: wal 2147756032 -> 0 bytes in 5.728 s (TRUNCATE reports no frame counters)
+2026-12-16T01:58:20Z PrevBlock cache at height 240000: 140000 hits, 0 misses
+2026-12-16T01:58:50Z PocketDb: WAL checkpoint (cap) completed: wal 2147912592 -> 0 bytes in 6.178 s (TRUNCATE reports no frame counters)
+2026-12-16T01:59:25Z PocketDb: WAL checkpoint (cap) completed: wal 2147768392 -> 0 bytes in 6.262 s (TRUNCATE reports no frame counters)
+2026-12-16T02:00:01Z PocketDb: WAL checkpoint (cap) completed: wal 2147500592 -> 0 bytes in 6.526 s (TRUNCATE reports no frame counters)
+2026-12-16T02:00:15Z Leaving block file 1: CBlockFileInfo(blocks=90781, size=134149645, heights=166008...256792, time=2019-06-05...2019-08-08)
+2026-12-16T02:01:00Z PocketDb: WAL checkpoint (cap) completed: wal 2147488232 -> 0 bytes in 18.438 s (TRUNCATE reports no frame counters)
+2026-12-16T02:01:04Z PrevBlock cache at height 260000: 160000 hits, 0 misses
+2026-12-16T02:02:04Z PocketDb: WAL checkpoint (cap) completed: wal 2147554152 -> 0 bytes in 10.444 s (TRUNCATE reports no frame counters)
+2026-12-16T02:02:59Z PocketDb: WAL checkpoint (cap) completed: wal 2147813712 -> 0 bytes in 7.105 s (TRUNCATE reports no frame counters)
+2026-12-16T02:04:02Z PocketDb: WAL checkpoint (cap) completed: wal 2147859032 -> 0 bytes in 17.957 s (TRUNCATE reports no frame counters)
+2026-12-16T02:04:59Z PocketDb: WAL checkpoint (cap) completed: wal 2147706592 -> 0 bytes in 6.746 s (TRUNCATE reports no frame counters)
+2026-12-16T02:05:04Z PrevBlock cache at height 280000: 180000 hits, 0 misses
+2026-12-16T02:05:47Z PocketDb: WAL checkpoint (cap) completed: wal 2147492352 -> 0 bytes in 6.974 s (TRUNCATE reports no frame counters)
+2026-12-16T02:06:41Z PocketDb: WAL checkpoint (cap) completed: wal 2147488232 -> 0 bytes in 7.838 s (TRUNCATE reports no frame counters)
+2026-12-16T02:07:21Z PocketDb: WAL checkpoint (cap) completed: wal 2147879632 -> 0 bytes in 7.417 s (TRUNCATE reports no frame counters)
+2026-12-16T02:08:18Z PocketDb: WAL checkpoint (cap) completed: wal 2147484112 -> 0 bytes in 7.236 s (TRUNCATE reports no frame counters)
+2026-12-16T02:08:37Z PrevBlock cache at height 300000: 200000 hits, 0 misses
+2026-12-16T02:09:10Z PocketDb: WAL checkpoint (cap) completed: wal 2147595352 -> 0 bytes in 7.660 s (TRUNCATE reports no frame counters)
+2026-12-16T02:10:10Z PocketDb: WAL checkpoint (cap) completed: wal 2147537672 -> 0 bytes in 9.615 s (TRUNCATE reports no frame counters)
+2026-12-16T02:11:14Z PocketDb: WAL checkpoint (cap) completed: wal 2147826072 -> 0 bytes in 7.773 s (TRUNCATE reports no frame counters)
+2026-12-16T02:12:15Z PocketDb: WAL checkpoint (cap) completed: wal 2147891992 -> 0 bytes in 8.544 s (TRUNCATE reports no frame counters)
+2026-12-16T02:12:19Z Peer=1 is stalling block download, disconnecting
+2026-12-16T02:12:25Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155949, peer=16 (full-relay)
+2026-12-16T02:12:30Z Peer=14 is stalling block download, disconnecting
+2026-12-16T02:12:32Z PrevBlock cache at height 320000: 220000 hits, 0 misses
+2026-12-16T02:12:36Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155949, peer=17 (full-relay)
+2026-12-16T02:13:07Z PocketDb: WAL checkpoint (cap) completed: wal 2148378152 -> 0 bytes in 7.264 s (TRUNCATE reports no frame counters)
+2026-12-16T02:13:28Z Peer=17 is stalling block download, disconnecting
+2026-12-16T02:13:33Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155951, peer=18 (full-relay)
+2026-12-16T02:13:50Z PocketDb: WAL checkpoint (cap) completed: wal 2147653032 -> 0 bytes in 8.578 s (TRUNCATE reports no frame counters)
+2026-12-16T02:14:27Z PocketDb: WAL checkpoint (cap) completed: wal 2147484112 -> 0 bytes in 7.077 s (TRUNCATE reports no frame counters)
+2026-12-16T02:14:46Z PrevBlock cache at height 340000: 240000 hits, 0 misses
+2026-12-16T02:15:01Z PocketDb: WAL checkpoint (cap) completed: wal 2147620072 -> 0 bytes in 7.462 s (TRUNCATE reports no frame counters)
+2026-12-16T02:15:33Z Leaving block file 2: CBlockFileInfo(blocks=90205, size=134216674, heights=256782...346994, time=2019-08-08...2019-10-10)
+2026-12-16T02:15:46Z PocketDb: WAL checkpoint (cap) completed: wal 2147500592 -> 0 bytes in 10.494 s (TRUNCATE reports no frame counters)
+2026-12-16T02:16:15Z Peer=16 is stalling block download, disconnecting
+2026-12-16T02:16:27Z PocketDb: WAL checkpoint (cap) completed: wal 2147644792 -> 0 bytes in 9.028 s (TRUNCATE reports no frame counters)
+2026-12-16T02:16:44Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155955, peer=19 (full-relay)
+2026-12-16T02:18:06Z PocketDb: WAL checkpoint (cap) completed: wal 2147582992 -> 0 bytes in 9.323 s (TRUNCATE reports no frame counters)
+2026-12-16T02:19:28Z PrevBlock cache at height 360000: 260000 hits, 0 misses
+2026-12-16T02:19:59Z PocketDb: WAL checkpoint (cap) completed: wal 2147784872 -> 0 bytes in 10.413 s (TRUNCATE reports no frame counters)
+2026-12-16T02:21:46Z PocketDb: WAL checkpoint (cap) completed: wal 2147525312 -> 0 bytes in 8.051 s (TRUNCATE reports no frame counters)
+2026-12-16T02:23:36Z PocketDb: WAL checkpoint (cap) completed: wal 2147504712 -> 0 bytes in 10.098 s (TRUNCATE reports no frame counters)
+2026-12-16T02:26:11Z PocketDb: WAL checkpoint (cap) completed: wal 2147603592 -> 0 bytes in 16.307 s (TRUNCATE reports no frame counters)
+2026-12-16T02:28:15Z PocketDb: WAL checkpoint (cap) completed: wal 2147611832 -> 0 bytes in 11.888 s (TRUNCATE reports no frame counters)
+2026-12-16T02:30:32Z PocketDb: WAL checkpoint (cap) completed: wal 2147504712 -> 0 bytes in 6.495 s (TRUNCATE reports no frame counters)
+2026-12-16T02:32:07Z PrevBlock cache at height 380000: 280000 hits, 0 misses
+2026-12-16T02:32:57Z PocketDb: WAL checkpoint (cap) completed: wal 2148097992 -> 0 bytes in 19.692 s (TRUNCATE reports no frame counters)
+2026-12-16T02:35:10Z PocketDb: WAL checkpoint (cap) completed: wal 2147545912 -> 0 bytes in 9.982 s (TRUNCATE reports no frame counters)
+2026-12-16T02:37:16Z Peer=19 is stalling block download, disconnecting
+2026-12-16T02:37:19Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4155982, peer=20 (full-relay)
+2026-12-16T02:37:29Z PocketDb: WAL checkpoint (cap) completed: wal 2147875512 -> 0 bytes in 8.720 s (TRUNCATE reports no frame counters)
+2026-12-16T02:39:51Z PocketDb: WAL checkpoint (cap) completed: wal 2148567672 -> 0 bytes in 5.965 s (TRUNCATE reports no frame counters)
+2026-12-16T02:42:16Z PocketDb: WAL checkpoint (cap) completed: wal 2147500592 -> 0 bytes in 10.796 s (TRUNCATE reports no frame counters)
+2026-12-16T02:44:49Z PocketDb: WAL checkpoint (cap) completed: wal 2147508832 -> 0 bytes in 30.833 s (TRUNCATE reports no frame counters)
+2026-12-16T02:46:24Z PrevBlock cache at height 400000: 300000 hits, 0 misses
+2026-12-16T02:47:24Z PocketDb: WAL checkpoint (cap) completed: wal 2147735432 -> 0 bytes in 12.147 s (TRUNCATE reports no frame counters)
+2026-12-16T02:49:39Z PocketDb: WAL checkpoint (cap) completed: wal 2148019712 -> 0 bytes in 7.128 s (TRUNCATE reports no frame counters)
+2026-12-16T02:52:04Z PocketDb: WAL checkpoint (cap) completed: wal 2147484112 -> 0 bytes in 10.931 s (TRUNCATE reports no frame counters)
+2026-12-16T02:54:27Z PocketDb: WAL checkpoint (cap) completed: wal 2147517072 -> 0 bytes in 12.012 s (TRUNCATE reports no frame counters)
+2026-12-16T02:56:15Z PocketDb: WAL checkpoint (cap) completed: wal 2148238072 -> 0 bytes in 22.084 s (TRUNCATE reports no frame counters)
+2026-12-16T02:56:32Z Leaving block file 3: CBlockFileInfo(blocks=70709, size=134217650, heights=346985...417704, time=2019-10-10...2019-11-28)
+2026-12-16T02:57:00Z PocketDb: WAL checkpoint (cap) completed: wal 2147611832 -> 0 bytes in 9.241 s (TRUNCATE reports no frame counters)
+2026-12-16T02:57:00Z PrevBlock cache at height 420000: 320000 hits, 0 misses
+2026-12-16T02:57:12Z Peer=18 is stalling block download, disconnecting
+2026-12-16T02:57:16Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4156001, peer=22 (full-relay)
+2026-12-16T02:57:54Z PocketDb: WAL checkpoint (cap) completed: wal 2147504712 -> 0 bytes in 10.121 s (TRUNCATE reports no frame counters)
+2026-12-16T02:57:58Z tor: Thread interrupt
+2026-12-16T02:57:58Z Shutdown: In progress...
+2026-12-16T02:57:58Z opencon thread exit
+2026-12-16T02:57:58Z addcon thread exit
+2026-12-16T02:57:58Z torcontrol thread exit
+2026-12-16T02:57:58Z net thread exit
+2026-12-16T02:57:58Z msghand thread exit
+2026-12-16T02:57:58Z Staker worker thread stopped for "[default wallet]"
+2026-12-16T02:58:04Z WebPostProcessor: thread worker exit
+2026-12-16T02:58:04Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat started
+2026-12-16T02:58:04Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat completed (0.02s)
+2026-12-16T02:58:04Z scheduler thread exit
+2026-12-16T02:58:04Z Writing 0 unbroadcast transactions to disk.
+2026-12-16T02:58:04Z Dumped mempool: 3e-06s to copy, 0.022946s to dump
+2026-12-16T02:58:04Z FlushStateToDisk: write coins cache to disk (1365312 coins, 193752kB) started
+2026-12-16T02:58:11Z FlushStateToDisk: write coins cache to disk (1365312 coins, 193752kB) completed (7.18s)
+2026-12-16T02:58:11Z FlushStateToDisk: write coins cache to disk (0 coins, 11577kB) started
+2026-12-16T02:58:11Z FlushStateToDisk: write coins cache to disk (0 coins, 11577kB) completed (0.14s)
+2026-12-16T02:58:13Z PocketDb: WAL checkpoint (close) completed: wal 226093272 -> 0 bytes in 1.284 s (TRUNCATE reports no frame counters)
+2026-12-16T02:58:13Z PocketDb: WAL checkpoint stats (/root/.pocketcoin-test/pocketdb): cap attempts=75 busy=0 skipped=0, preflush cycles=0 copied=0 frames
+2026-12-16T02:58:13Z Shutdown: done
