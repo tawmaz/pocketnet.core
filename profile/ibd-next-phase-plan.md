@@ -232,6 +232,26 @@ price the exact ceiling of the `scoresData` cache offline against the existing
    consensus-identical win (note: `ConsensusRepoInst.GetAccountsData({})` with an
    empty vector currently executes `where accs.String in (  )` in SQLite!).
 
+### Step 1b results
+
+**Lower bound (phase a, 2026-12-16, h=420,000–420,299, `Registry` 2.1 M rows,
+depth 172,800 s, OS-cache warm two-pass):**
+
+| | mean | median | p95 | max |
+|---|---:|---:|---:|---:|
+| all 300 heights | **1.025 ms** | 0.567 | 4.170 | 8.948 |
+| score-bearing subset (212/300) | 1.432 ms | 0.920 | 4.783 | — |
+
+**Gate: PASS** — 2.6x the 0.4 ms/blk threshold, and ~35% of the recorded
+2.96 ms `Checking rewards` stage (also clears the ≥20% prong). The faithful
+phase (b) at 1.07 M-era heights will confirm, but the margin is too large for
+the era effect (deeper `Registry`) to flip it. Step 1a-Part-A proceeds.
+
+Measurement note: the first cold-cache pass averaged **14.55 ms/height**
+(max 475 ms) — pure disk IO, 5x the entire recorded stage. The node keeps
+`main.sqlite3` hot through continuous writes, so the warm pass is the
+production-relevant number; the script now always reports pass 2.
+
 ---
 
 ## 3. Step 1a — `scoresData` One-Slot Cache + E4 Block/Payload Hand-Off Map
