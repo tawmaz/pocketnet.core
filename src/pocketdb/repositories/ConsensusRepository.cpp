@@ -1462,6 +1462,15 @@ namespace PocketDb
     {
         map<string, AccountData> result;
 
+        // Sync-perf Step 1b: an empty address list compiles to
+        // `where accs.String in ()`, which SQLite accepts as always-false -
+        // the same empty result, at the cost of a prepare + execute. Heights
+        // without scores reach here on every block (both IndexRatings and
+        // Lottery::Winners derive the address set from scoresData). Returning
+        // the empty map directly is bit-identical to the query's result.
+        if (addresses.empty())
+            return result;
+
         SqlTransaction(__func__, [&]()
         {
             Sql(R"sql(

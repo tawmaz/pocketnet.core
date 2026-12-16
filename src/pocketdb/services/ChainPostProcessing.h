@@ -12,7 +12,10 @@
 
 #include "pocketdb/consensus/Reputation.h"
 #include "pocketdb/helpers/TransactionHelper.h"
+#include "pocketdb/models/base/DtoModels.h"
 #include "pocketdb/pocketnet.h"
+
+#include <map>
 
 namespace PocketServices
 {
@@ -46,7 +49,9 @@ namespace PocketServices
     protected:
         static void PrepareTransactions(const CBlock& block, vector<TransactionIndexingInfo>& txs);
         static void IndexChain(const string& blockHash, int height, vector<TransactionIndexingInfo>& txs);
-        static void IndexRatings(int height, vector<TransactionIndexingInfo>& txs);
+        static void IndexRatings(int height, vector<TransactionIndexingInfo>& txs,
+                                 map<string, ScoreDataDtoRef>* outScores = nullptr,
+                                 int64_t* outTimeDepth = nullptr);
         static void IndexModeration(int height, vector<TransactionIndexingInfo>& txs);
         static void IndexBadges(int height, vector<TransactionIndexingInfo>& txs);
 

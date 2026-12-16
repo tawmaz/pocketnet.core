@@ -4,6 +4,9 @@
 
 #include <pocketdb/repositories/BaseRepository.h>
 #include <pocketdb/pocketnet.h>
+#include <pocketdb/services/ScoresDataCache.h>
+#include <pocketdb/services/BlockHandoffCache.h>
+#include <primitives/block.h>
 #include <test/util/setup_common.h>
 #include <string>
 #include <univalue.h>
@@ -505,3 +508,177 @@ namespace pocketdb_transaction_tests
 
     BOOST_AUTO_TEST_SUITE_END()
 }
+
+// ----------------------------------------------------------------------------
+// Sync-perf Step 1a (profile/ibd-next-phase-plan.md §3): unit tests for the
+// two one-slot caches added for IBD. Pure logic - no DB, no chain, no node.
+//
+// These live in an existing test file rather than a new one because the
+// generated Makefile inlines the test source list and there is no
+// config.status in-tree to regenerate it from Makefile.test.include.
+// ----------------------------------------------------------------------------
+BOOST_AUTO_TEST_SUITE(pocketnet_step1a_caches)
+
+namespace
+{
+    PocketServices::ScoresDataCache::ScoresMap MakeScoresMap(int n)
+    {
+        PocketServices::ScoresDataCache::ScoresMap m;
+        for (int i = 0; i < n; i++)
+            m["hash" + std::to_string(i)] = std::make_shared<PocketTx::ScoreDataDto>();
+        return m;
+    }
+
+    std::shared_ptr<const CBlock> MakeBlock(int nTime)
+    {
+        auto b = std::make_shared<CBlock>();
+        b->nTime = nTime;
+        return b;
+    }
+
+    uint256 MakeHash(int n)
+    {
+        uint256 h;
+        h.SetHex(std::string(63, '0') + std::to_string(n % 10));
+        return h;
+    }
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_empty_misses)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    c.Clear();
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(!c.Get(1, MakeHash(1), 100, out));
+    BOOST_CHECK(out.empty());
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_exact_hit)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    c.Clear();
+    const uint256 h = MakeHash(7);
+    c.Put(42, h, 172800, MakeScoresMap(3));
+
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(c.Get(42, h, 172800, out));
+    BOOST_CHECK_EQUAL(out.size(), 3u);
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_key_components_must_all_match)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    c.Clear();
+    const uint256 h = MakeHash(8);
+    c.Put(42, h, 172800, MakeScoresMap(2));
+
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(!c.Get(43, h, 172800, out));   // height mismatch
+    BOOST_CHECK(!c.Get(42, MakeHash(9), 172800, out)); // hash mismatch (reorg to a different block)
+    BOOST_CHECK(!c.Get(42, h, 86400, out));    // depth mismatch
+    BOOST_CHECK(c.Get(42, h, 172800, out));    // exact still hits
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_single_slot_overwrite)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    c.Clear();
+    const uint256 a = MakeHash(1), b = MakeHash(2);
+    c.Put(10, a, 100, MakeScoresMap(2));
+    c.Put(11, b, 100, MakeScoresMap(3));
+
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(!c.Get(10, a, 100, out));      // evicted by the second Put
+    BOOST_CHECK(c.Get(11, b, 100, out));
+    BOOST_CHECK_EQUAL(out.size(), 3u);
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_consumer_copy_isolated)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    c.Clear();
+    const uint256 h = MakeHash(3);
+    c.Put(7, h, 100, MakeScoresMap(2));
+
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(c.Get(7, h, 100, out));
+
+    // The consumer (Lottery::Winners) uses operator[] on the scores map,
+    // which inserts a null ref for a missing key. That mutation must stay in
+    // the caller's copy - this is why Get returns a copy, not a reference.
+    PocketServices::ScoresDataCache::ScoresMap::iterator injected = out.insert({"missing", nullptr}).first;
+    BOOST_CHECK(injected->second == nullptr);
+    BOOST_CHECK_EQUAL(out.size(), 3u);
+
+    // The cached entry is untouched.
+    PocketServices::ScoresDataCache::ScoresMap out2;
+    BOOST_CHECK(c.Get(7, h, 100, out2));
+    BOOST_CHECK_EQUAL(out2.size(), 2u);
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_CASE(scores_cache_clear_drops_entry)
+{
+    auto& c = PocketServices::ScoresDataCache::Instance();
+    const uint256 h = MakeHash(4);
+    c.Put(7, h, 100, MakeScoresMap(2));
+    c.Clear();
+    PocketServices::ScoresDataCache::ScoresMap out;
+    BOOST_CHECK(!c.Get(7, h, 100, out));
+}
+
+BOOST_AUTO_TEST_CASE(handoff_empty_misses)
+{
+    auto& c = PocketServices::BlockHandoffCache::Instance();
+    c.Clear();
+    PocketServices::HandoffEntry e;
+    BOOST_CHECK(!c.Get("nope", 1, MakeHash(1), e));
+}
+
+BOOST_AUTO_TEST_CASE(handoff_exact_hit_serves_block_and_payload)
+{
+    auto& c = PocketServices::BlockHandoffCache::Instance();
+    c.Clear();
+    const uint256 h = MakeHash(5);
+    auto block = MakeBlock(1234);
+    auto payload = std::make_shared<PocketHelpers::PocketBlock>();
+    c.Put("abc", 10, h, block, payload);
+
+    PocketServices::HandoffEntry e;
+    BOOST_CHECK(c.Get("abc", 10, h, e));
+    BOOST_CHECK_EQUAL(e.height, 10);
+    // Same objects: the handed-off CBlock keeps fChecked = true from intake,
+    // which is what makes ConnectBlock's CheckBlock a no-op.
+    BOOST_CHECK(e.block == block);
+    BOOST_CHECK(e.pocketBlock == payload);
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_CASE(handoff_key_and_sweep)
+{
+    auto& c = PocketServices::BlockHandoffCache::Instance();
+    c.Clear();
+    const uint256 h1 = MakeHash(1), h2 = MakeHash(2);
+    c.Put("a", 5, h1, MakeBlock(1), std::make_shared<PocketHelpers::PocketBlock>());
+    c.Put("b", 50, h2, MakeBlock(2), std::make_shared<PocketHelpers::PocketBlock>());
+
+    PocketServices::HandoffEntry e;
+    BOOST_CHECK(!c.Get("a", 6, h1, e));        // height mismatch
+    BOOST_CHECK(!c.Get("a", 5, h2, e));        // hash mismatch
+    BOOST_CHECK(!c.Get("z", 5, h1, e));        // unknown key
+    BOOST_CHECK(c.Get("a", 5, h1, e));
+
+    c.Sweep(10);                               // drops h=5, keeps h=50
+    BOOST_CHECK(!c.Get("a", 5, h1, e));
+    BOOST_CHECK(c.Get("b", 50, h2, e));
+
+    c.Erase("b");                              // consume-on-connect
+    BOOST_CHECK(!c.Get("b", 50, h2, e));
+    BOOST_CHECK_EQUAL(c.Size(), 0u);
+    c.Clear();
+}
+
+BOOST_AUTO_TEST_SUITE_END()

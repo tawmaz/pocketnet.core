@@ -10,6 +10,7 @@
 #include "pocketdb/consensus/Base.h"
 #include "pocketdb/consensus/Reputation.h"
 #include "pocketdb/helpers/TransactionHelper.h"
+#include "pocketdb/services/ScoresDataCache.h"
 
 namespace PocketConsensus
 {
@@ -101,10 +102,18 @@ namespace PocketConsensus
         {
             auto reputationConsensus = PocketConsensus::ConsensusFactoryInst_Reputation.Instance(Height);
 
-            auto scoresData = ConsensusRepoInst.GetScoresData(
-                Height,
-                reputationConsensus->GetConsensusLimit(ConsensusLimit_scores_one_to_one_depth)
-            );
+            int64_t scoresTimeDepth = reputationConsensus->GetConsensusLimit(ConsensusLimit_scores_one_to_one_depth);
+
+            // Sync-perf Step 1a: this exact query - same height (Height =
+            // pindexPrev->nHeight), same depth - ran milliseconds ago in
+            // ChainPostProcessing::IndexRatings(Height), and nothing between
+            // the two calls mutates the Chain/Last/Registry/Transactions
+            // projection of that height (invariant in ScoresDataCache.h). On a
+            // hit use the cached copy; on a miss query the DB exactly as
+            // before, so results are identical either way.
+            map<string, ScoreDataDtoRef> scoresData;
+            if (!PocketServices::ScoresDataCache::Instance().Get(Height, block.GetHash(), scoresTimeDepth, scoresData))
+                scoresData = ConsensusRepoInst.GetScoresData(Height, scoresTimeDepth);
 
             vector<string> accountsAddresses;
             for (auto& scoreData : scoresData)

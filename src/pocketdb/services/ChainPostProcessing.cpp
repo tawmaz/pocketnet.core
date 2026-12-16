@@ -3,6 +3,7 @@
 // https://www.apache.org/licenses/LICENSE-2.0
 
 #include "pocketdb/services/ChainPostProcessing.h"
+#include "pocketdb/services/ScoresDataCache.h"
 #include "pocketdb/helpers/PocketnetHelper.h"
 #include "pocketdb/models/base/PocketTypes.h"
 #include "pocketdb/pocketnet.h"
@@ -35,6 +36,11 @@ namespace PocketServices
         // the guard rolls back the failed attempt first, so retries always
         // start from a clean state.
         static constexpr int maxIndexAttempts = 8;
+        // Sync-perf Step 1a: IndexRatings fills these on every attempt; they
+        // are published to the one-slot cache only after a successful Commit,
+        // never from an attempt that failed and is being retried.
+        map<string, ScoreDataDtoRef> attemptScores;
+        int64_t attemptScoresDepth = 0;
         for (int attempt = 0;; ++attempt)
         {
             try
@@ -45,7 +51,7 @@ namespace PocketServices
                 int64_t nTime2 = GetTimeMicros();
                 LogPrint(BCLog::BENCH, "    - IndexChain: %.2fms _ %d\n", 0.001 * (double)(nTime2 - nTime1), height);
 
-                IndexRatings(height, txs);
+                IndexRatings(height, txs, &attemptScores, &attemptScoresDepth);
                 int64_t nTime3 = GetTimeMicros();
                 LogPrint(BCLog::BENCH, "    - IndexRatings: %.2fms _ %d\n", 0.001 * (double)(nTime3 - nTime2), height);
 
@@ -58,6 +64,14 @@ namespace PocketServices
                 LogPrint(BCLog::BENCH, "    - IndexBadges: %.2fms _ %d\n", 0.001 * (double)(nTime5 - nTime4), height);
 
                 outer.Commit();
+
+                // Sync-perf Step 1a: publish after the commit - the consumer
+                // (Lottery::Winners on the next ConnectBlock) must never see
+                // data from an attempt that failed and got rolled back. A
+                // retried attempt recomputes attemptScores before this point
+                // is reached, so the published values always belong to the
+                // committed projection of `height`.
+                ScoresDataCache::Instance().Put(height, block.GetHash(), attemptScoresDepth, std::move(attemptScores));
                 return;
             }
             catch (const std::exception& e)
@@ -90,6 +104,11 @@ namespace PocketServices
 
     bool ChainPostProcessing::Rollback(int height)
     {
+        // Sync-perf Step 1a: the one-slot scores cache holds the projection of
+        // the most recently indexed height - exactly what is being rolled back
+        // here. Clear it; the next Index republishes.
+        ScoresDataCache::Instance().Clear();
+
         try
         {
             // Loop restore
@@ -144,7 +163,9 @@ namespace PocketServices
         ChainRepoInst.IndexBlock(blockHash, height, txs);
     }
 
-    void ChainPostProcessing::IndexRatings(int height, vector<TransactionIndexingInfo>& txs)
+    void ChainPostProcessing::IndexRatings(int height, vector<TransactionIndexingInfo>& txs,
+                                           map<string, ScoreDataDtoRef>* outScores,
+                                           int64_t* outTimeDepth)
     {
         map<RatingType, map<int, int>> ratingValues;
         vector<ScoreDataDtoRef> distinctScores;
@@ -154,7 +175,19 @@ namespace PocketServices
         auto reputationConsensus = ConsensusFactoryInst_Reputation.Instance(height);
 
         // Need select content id for saving rating
-        auto scoresData = ConsensusRepoInst.GetScoresData(height, reputationConsensus->GetConsensusLimit(ConsensusLimit_scores_one_to_one_depth));
+        int64_t scoresTimeDepth = reputationConsensus->GetConsensusLimit(ConsensusLimit_scores_one_to_one_depth);
+        auto scoresData = ConsensusRepoInst.GetScoresData(height, scoresTimeDepth);
+
+        // Sync-perf Step 1a: hand the scores map + depth out so Index() can
+        // publish them to the one-slot cache after the outer transaction
+        // commits. The consumer is Lottery::Winners on the next ConnectBlock -
+        // same height, same depth, same DB projection (invariant documented in
+        // ScoresDataCache.h). The copy is small (mean ~2.7 rows/block, Step
+        // 1b measurement); the map stays in use locally below.
+        if (outTimeDepth)
+            *outTimeDepth = scoresTimeDepth;
+        if (outScores)
+            *outScores = scoresData;
 
         // Get all accounts information in one query
         vector<string> accountsAddresses;

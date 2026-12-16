@@ -59,6 +59,8 @@
 
 #include "pocketdb/services/ChainPostProcessing.h"
 #include "pocketdb/services/Accessor.h"
+#include "pocketdb/services/ScoresDataCache.h"
+#include "pocketdb/services/BlockHandoffCache.h"
 #include "pocketdb/consensus/Helper.h"
 
 TRACEPOINT_SEMAPHORE(validation, block_connected);
@@ -66,6 +68,12 @@ TRACEPOINT_SEMAPHORE(mempool, replaced);
 TRACEPOINT_SEMAPHORE(mempool, rejected);
 
 std::unordered_map<std::string, int> pocketProcessed;
+
+// Sync-perf E4 diagnostics: how ConnectTip sourced the block + payload.
+// Logged every 5,000 connects alongside the scores-cache hit rate.
+static std::atomic<uint64_t> g_e4_direct{0};    // pblock forwarded by ActivateBestChain
+static std::atomic<uint64_t> g_e4_cache{0};     // served from the intake hand-off cache
+static std::atomic<uint64_t> g_e4_reread{0};    // fell back to ReadBlockFromDisk / Accessor::GetBlock
 
 #define MICRO 0.000001
 #define MILLI 0.001
@@ -2877,6 +2885,11 @@ bool CChainState::DisconnectTip(BlockValidationState& state, const CChainParams&
     // The chain is being unwound: whatever block was connected last is no longer
     // necessarily the parent of the next block we connect.
     m_last_connected_block.Clear();
+    // Sync-perf Step 1a / E4: drop the one-slot scores cache (its entry
+    // belongs to the block being disconnected) and the hand-off cache (a
+    // reconnect rebuilds cleanly from disk + SQLite).
+    PocketServices::ScoresDataCache::Instance().Clear();
+    PocketServices::BlockHandoffCache::Instance().Clear();
 
     CBlockIndex *pindexDelete = m_chain.Tip();
     assert(pindexDelete);
@@ -3011,14 +3024,32 @@ bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& ch
     assert(pindexNew->pprev == m_chain.Tip());
     // Read block from disk.
     int64_t nTime1 = GetTimeMicros();
+
+    // Sync-perf E4: when ActivateBestChain did not forward the block + payload
+    // (every block of a multi-block batch except pindexMostWork), serve them
+    // from the intake hand-off cache. The handed-off CBlock carries
+    // fChecked = true from intake, so ConnectBlock's CheckBlock returns early
+    // instead of re-running merkle + CheckBlockSignature PoS ECDSA. Any miss
+    // falls back verbatim to the disk read + SQLite reconstruction below.
+    PocketServices::HandoffEntry handoffEntry;
+    const bool haveHandoff = PocketServices::BlockHandoffCache::Instance().Get(
+        pindexNew->GetBlockHash().GetHex(), pindexNew->nHeight, pindexNew->GetBlockHash(), handoffEntry);
+
     std::shared_ptr<const CBlock> pthisBlock;
     if (!pblock) {
-        std::shared_ptr<CBlock> pblockNew = std::make_shared<CBlock>();
-        if (!ReadBlockFromDisk(*pblockNew, pindexNew, chainparams.GetConsensus()))
-            return AbortNode(state, "Failed to read block");
-        pthisBlock = pblockNew;
+        if (haveHandoff) {
+            pthisBlock = handoffEntry.block;
+            ++g_e4_cache;
+        } else {
+            std::shared_ptr<CBlock> pblockNew = std::make_shared<CBlock>();
+            if (!ReadBlockFromDisk(*pblockNew, pindexNew, chainparams.GetConsensus()))
+                return AbortNode(state, "Failed to read block");
+            pthisBlock = pblockNew;
+            ++g_e4_reread;
+        }
     } else {
         pthisBlock = pblock;
+        ++g_e4_direct;
     }
     const CBlock& blockConnecting = *pthisBlock;
 
@@ -3026,7 +3057,11 @@ bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& ch
     PocketBlockRef pocketBlock = nullptr;
     if (!pocketBlockPart)
     {
-        if (!PocketServices::Accessor::GetBlock(blockConnecting, pocketBlock))
+        if (haveHandoff)
+        {
+            pocketBlock = handoffEntry.pocketBlock;
+        }
+        else if (!PocketServices::Accessor::GetBlock(blockConnecting, pocketBlock))
         {
             // This block's social payload could not be reconstructed from pocketdb. The old
             // code hid this behind BCLog::CONSENSUS, which made the resulting sync stall
@@ -3042,6 +3077,22 @@ bool CChainState::ConnectTip(BlockValidationState& state, const CChainParams& ch
     else
     {
         pocketBlock = pocketBlockPart;
+    }
+
+    // The entry is consumed: ConnectTip holds the block + payload now.
+    if (haveHandoff)
+        PocketServices::BlockHandoffCache::Instance().Erase(pindexNew->GetBlockHash().GetHex());
+
+    // Diagnostics every 5,000 connects (E4 sourcing + scores-cache hit rate).
+    {
+        static std::atomic<uint64_t> s_connects{0};
+        if (++s_connects % 5000 == 0)
+            LogPrintf("E4 hand-off: direct=%llu cache=%llu reread=%llu | scoresCache: hits=%llu misses=%llu | handoffSize=%zu\n",
+                (unsigned long long)g_e4_direct.load(), (unsigned long long)g_e4_cache.load(),
+                (unsigned long long)g_e4_reread.load(),
+                (unsigned long long)PocketServices::ScoresDataCache::Instance().Hits(),
+                (unsigned long long)PocketServices::ScoresDataCache::Instance().Misses(),
+                PocketServices::BlockHandoffCache::Instance().Size());
     }
 
     if (auto[ok, result] = PocketConsensus::SocialConsensusHelper::Check(blockConnecting, pocketBlock, pindexNew->nHeight); !ok)
@@ -3493,6 +3544,10 @@ bool CChainState::InvalidateBlock(BlockValidationState& state, const CChainParam
 
     // Blocks are about to be disconnected below; drop the connected-block cache.
     m_last_connected_block.Clear();
+    // Sync-perf Step 1a / E4: same reasoning as DisconnectTip - the chain is
+    // moving away from these heights.
+    PocketServices::ScoresDataCache::Instance().Clear();
+    PocketServices::BlockHandoffCache::Instance().Clear();
 
     // We do not allow ActivateBestChain() to run while InvalidateBlock() is
     // running, as that could cause the tip to change while we disconnect
@@ -4603,6 +4658,12 @@ bool ChainstateManager::ProcessNewBlock(BlockValidationState& state, const CChai
             {
                 PocketDb::TransRepoInst.InsertTransactions(*pocketBlock);
                 pocketProcessed.emplace(hash, pindex->nHeight);
+                // Sync-perf E4: hand the checked block + parsed payload to
+                // ConnectTip. Stored at the same point the tombstone height is
+                // recorded - after CheckBlock, SocialConsensusHelper::Check,
+                // AcceptBlock and InsertTransactions have all succeeded.
+                PocketServices::BlockHandoffCache::Instance().Put(
+                    hash, pindex->nHeight, pblock->GetHash(), pblock, pocketBlock);
             }
             catch (const std::exception& e)
             {
@@ -4637,6 +4698,9 @@ bool ChainstateManager::ProcessNewBlock(BlockValidationState& state, const CChai
             else
                 ++it;
         }
+        // Sync-perf E4: sweep hand-off entries on the same cadence - accepted
+        // but never connected blocks (side branches) must not linger.
+        PocketServices::BlockHandoffCache::Instance().Sweep(::ChainActive().Height() - 100);
     }
 
     // Block checked success
