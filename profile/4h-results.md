@@ -544,6 +544,53 @@ copied out of `/root` before it could be lost). This run's samples are in
 `4h/step1a_4h.watch.log`; the bench-off debug.log is
 `4h/step1a_4h.debug.log.gz`.
 
+## Same-night A/B pair: Step 1a under identical conditions (Dec 16, 15:05–16:06Z)
+
+Three bench-on legs on the post-4h datadir, back-to-back, adjacent height
+bands — the cleanest same-night comparison available:
+
+| leg | binary | heights | rate | Checking rewards | Load from disk | Accept SQLite | Connect block |
+|---|---|---|---:|---:|---:|---:|---:|
+| ctrl2 | old (`tip`) | 1,048,039→1,076,059 | 23.4 blk/s | 3.62 | 0.76 | 19.86 | 21.91 |
+| step1a2 | **step1a** | 1,076,086→1,097,487 | 17.8 blk/s | **1.00** | **0.11** | 32.49 | 22.59 |
+| ctrl3 | old (`tip`) | 1,097,545→1,111,068 | 15.0 blk/s | 2.23 | 0.51 | **32.48** | 26.59 |
+
+**The two stages Step 1a changes drop in every comparison** — same-night
+pair: Checking rewards −72%, Load −78%; in the slow datadir state (ctrl3 vs
+step1a2): −55% and −78%. Mechanism counters on step1a2: scoresCache
+19,998 hits / 1 miss; E4 cache=19,123 / reread=3; zero errors.
+
+**The Accept SQLite jump between ctrl2 and step1a2 (19.86 → 32.49) is
+datadir state, not code — proven three ways:**
+
+1. **ctrl3 (old binary, same state) = 32.48 ≈ step1a2's 32.49.** The slow
+   insert cost is identical for both binaries.
+2. **Same-binary cross-datadir:** the attribution leg (step1a binary,
+   resumed datadir) measured 17.76 on heights 1,071,653–1,108,789 —
+   overlapping step1a2's range — 83% cheaper purely by datadir lineage.
+3. **Internally inconsistent as a code effect:** the delta is uniform
+   across every 5-min window of the leg (27–39 ms, no checkpoint stalls)
+   and Step 1a adds no work to any write path (a cache read, a map lookup,
+   a skipped duplicate query).
+
+**New observation for the DB-optimization handoff:** `main.sqlite3` insert
+cost varies **~2.4x with datadir write-history alone** — 13.66 ms/blk on
+the fresh Dec-15 datadir, 19.86 after the 4 h run, 32.48 after ~50k more
+blocks — identically for both binaries. Whatever the mechanism (file
+fragmentation / B-tree page scatter growing with write history on this
+RAID-Z volume), absolute insert cost is a property of the file's age, not
+just the schema. Any future index-write-amplification work should measure
+on a fixed, aged datadir and report its state, or numbers will not be
+comparable across nights.
+
+**Rate:** the three legs decline monotonically (23.4 → 17.8 → 15.0 blk/s)
+regardless of binary — afternoon supply decay. Combined with the 4 h run's
+supply-confounded matched-height deficit, the honest statement is: **Step
+1a reduces per-block work measurably (−1.2 to −2.6 ms/blk on Checking
+rewards, −0.4 to −0.65 on Load), leaves the insert path untouched, and its
+wall-clock effect on IBD rate could not be established tonight because
+supply varied more than the effect across every comparable pair of runs.**
+
 ## Not measured in the December run (next session's starting list)
 
 - `tip-defaults` (no `-sqlsync`/`-sqlcachesize` overrides) — still just planned

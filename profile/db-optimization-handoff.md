@@ -316,3 +316,16 @@ From `AGENTS.md` at the repository root — read it first:
   (500 blocks, `height hash hex`, dumped with `getblock <hash> 0`).
 - Full experiment history: `profile/4h-results.md` and
   `profile/sync-bottleneck-20261214.md`.
+
+### Addendum (2026-12-16, from the Step 1a night): insert cost is datadir-state-driven
+
+Three bench-on legs on adjacent height bands of the same datadir measured
+`Accept SQLite` at 19.86, 32.49 (step1a binary) and **32.48 (old binary,
+same state)** ms/blk — and the same step1a binary measured 17.76 on a
+*different* datadir lineage at overlapping heights. Insert cost varies
+~2.4x with the datadir's write history alone (13.66 fresh → 19.86 → 32.48
+as the file aged through tonight's runs), identically for both binaries.
+Any index-write-amplification or storage-engine experiment must therefore
+measure on a fixed, aged datadir and report its state (height, file size,
+write history), or cross-night numbers will not be comparable. See
+`profile/4h-results.md` §"Same-night A/B pair".
