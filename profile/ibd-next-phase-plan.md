@@ -252,6 +252,29 @@ Measurement note: the first cold-cache pass averaged **14.55 ms/height**
 `main.sqlite3` hot through continuous writes, so the warm pass is the
 production-relevant number; the script now always reports pass 2.
 
+**Faithful phase (b, 2026-12-16 10:05Z, h=1,068,000–1,068,999, `Registry`
+6.29 M rows, node pragmas mirrored: `cache_size=-524288`, `temp_store=memory`):**
+
+| | mean | median | p95 | max |
+|---|---:|---:|---:|---:|
+| all 1,000 heights | **4.983 ms** | 1.903 | 22.20 | 158.0 |
+| score-bearing subset (906/1,000, mean 8.08 rows) | 5.499 ms | 2.307 | 23.5 | — |
+
+**Gate: PASS** under every reading. Interpretation caveat, recorded honestly:
+a repeat-same-height diagnostic settles at **~2.93 ms per warm call** in
+python's system SQLite, while the recorded stage arithmetic (IndexRatings
+3.35 ms total incl. this query; Checking rewards 2.96 ms total) implies the
+node's bundled-SQLite per-call cost is lower, ~1–1.5 ms (the C++ wrapper
+prepares per call too — `stmt.cpp` — so the gap is the SQLite build and the
+node's write-path-primed cache, not statement caching). The Python number is
+therefore an **upper bound** on the duplicate query's on-node cost; the gate
+passes at 2.5x even on the most conservative reading, and the attribution leg
+measures the real on-node drop directly — that measurement, not this one, is
+the acceptance evidence. The era effect is real and large: 1.025 ms/height at
+420 k (Registry 2.1 M) vs 4.98 ms at 1.07 M (Registry 6.3 M, 3x the score
+rows per height) — the lower bound alone would have understated by ~5x, which
+is exactly why the faithful phase was required.
+
 ---
 
 ## 3. Step 1a — `scoresData` One-Slot Cache + E4 Block/Payload Hand-Off Map

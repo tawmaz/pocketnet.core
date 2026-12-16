@@ -66,6 +66,16 @@ def main():
         raise SystemExit(f"expected 2 binds (height, depth), got {n_params}")
 
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    # Mirror the node's connection pragmas (SQLiteDatabase.cpp:349-385):
+    # temp_store=memory (the -sqltempstore default; matters for the CTE-heavy
+    # GetScoresData) and a 512 MiB page cache (the -sqlcachesize=512 legs ran
+    # with). Without these, python's 2 MiB default turns every page access
+    # into a pread syscall and inflates the measurement - the first faithful
+    # run measured 5.6 ms/height mean, above the entire recorded 2.96 ms
+    # Checking rewards stage, which is impossible for the same query on the
+    # node's warm 512 MiB cache.
+    con.execute("PRAGMA temp_store = memory")
+    con.execute("PRAGMA cache_size = -524288")
     max_h = con.execute("select max(Height) from Chain").fetchone()[0]
     reg = con.execute("select count(*) from Registry").fetchone()[0]
     print(f"db={db}")
