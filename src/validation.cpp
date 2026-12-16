@@ -4709,6 +4709,16 @@ bool ChainstateManager::ProcessNewBlock(BlockValidationState& state, const CChai
     if (!::ChainstateActive().ActivateBestChain(state, chainparams, pblock, pocketBlock))
         return error("%s: ActivateBestChain failed (%s)", __func__, state.ToString());
 
+    // Sync-perf Step 2a: block boundary OUTSIDE cs_main (ActivateBestChain
+    // released it before returning - it asserts cs_main is not held on entry).
+    // Commits that found the WAL over cap deferred their TRUNCATE here instead
+    // of running it inline under cs_main, where each checkpoint froze RPC/P2P
+    // for 5-37 s. RunDueCheckpoint is a no-op unless a commit deferred one;
+    // it never blocks long (try-lock + backoff) and on failure leaves the flag
+    // set for the next boundary. This covers the normal block path; genesis /
+    // reindex / import paths keep their own checkpointing.
+    PocketDb::SQLiteDbInst.RunDueCheckpoint();
+
     return true;
 }
 

@@ -14,6 +14,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <chrono>
+#include <thread>
+#include <functional>
 
 // Unit tests for the deferred WAL checkpoint support added to SQLiteDatabase
 // (the -sqlwalcap flag). These exercise the user-visible effect rather than
@@ -76,7 +78,29 @@ namespace pocketdb_wal_checkpoint_tests
         d.cap_skipped = to.cap_skipped - from.cap_skipped;
         d.bg_preflushes = to.bg_preflushes - from.bg_preflushes;
         d.bg_frames = to.bg_frames - from.bg_frames;
+        d.cap_deferred = to.cap_deferred - from.cap_deferred;
+        d.cap_boundary = to.cap_boundary - from.cap_boundary;
         return d;
+    }
+
+    // Sync-perf Step 2a: over-cap commits now DEFER the TRUNCATE to a boundary
+    // runner (RunDueCheckpoint) instead of doing it inline in
+    // CommitTransaction. The regtest fixtures produce no blocks - and
+    // therefore no ProcessNewBlock boundaries - so tests drive the boundary
+    // explicitly. This helper absorbs the retry-backoff window an earlier
+    // suite may have left armed on the process-wide handle (up to 4 s): it
+    // retries every 100 ms for up to maxTries, and reports whether the WAL
+    // file the predicate watches ended up truncated.
+    static bool DriveBoundaryUntilTruncated(std::function<size_t()> walSize, int maxTries = 60)
+    {
+        for (int i = 0; i < maxTries; i++)
+        {
+            PocketDb::SQLiteDbInst.RunDueCheckpoint();
+            if (walSize() == 0)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        return false;
     }
 
     struct WalCap1Fixture : public TestingSetup
@@ -91,32 +115,83 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_cap1_checkpoint, WalCap1Fixture)
 
-    // The WAL grows past the 1 MB cap and the explicit checkpoint fires.
+    // The WAL grows past the 1 MB cap and a commit defers the checkpoint; the
+    // boundary runner (Step 2a) then truncates. The fixture produces no blocks,
+    // so the test drives the boundary explicitly.
     BOOST_AUTO_TEST_CASE(checkpoint_fires_at_cap)
     {
-        bool truncated = false;
-        for (int i = 1; i <= 400 && !truncated; i++)
+        bool due = false;
+        for (int i = 1; i <= 400 && !due; i++)
         {
             CommitOneWrite(i);
-            if (WalFileSize() == 0)
-                truncated = true;
+            due = SQLiteDbInst.CheckpointDue();
         }
-        BOOST_CHECK(truncated);
+        BOOST_REQUIRE_MESSAGE(due, "400 commits never put the WAL over the 1 MB cap");
+        BOOST_CHECK(DriveBoundaryUntilTruncated(WalFileSize));
     }
 
-    // After a checkpoint the WAL re-grows (each commit writes frames).
+    // After a checkpoint the WAL re-grows (each commit writes frames) - and
+    // under Step 2a the regrowth commit DEFERS: the WAL stays over cap until
+    // the next boundary, with no inline checkpoint in between.
     BOOST_AUTO_TEST_CASE(wal_regrows_after_checkpoint)
     {
-        for (int i = 1; i <= 400; i++)
+        bool due = false;
+        for (int i = 1; i <= 400 && !due; i++)
         {
             CommitOneWrite(i);
-            if (WalFileSize() == 0)
-                break;
+            due = SQLiteDbInst.CheckpointDue();
         }
-        BOOST_CHECK(WalFileSize() == 0);
+        BOOST_REQUIRE(due);
+        BOOST_REQUIRE(DriveBoundaryUntilTruncated(WalFileSize));
+        BOOST_CHECK_EQUAL(WalFileSize(), 0u);
 
         CommitOneWrite(1000);
+        // The WAL regrew from 0 (and a single small commit stays under the
+        // 1 MB cap, so nothing is deferred yet).
         BOOST_CHECK(WalFileSize() > 0);
+
+        // Grow back past the cap, then truncate again at the next boundary.
+        bool due2 = false;
+        for (int i = 2000; i <= 2400 && !due2; i++)
+        {
+            CommitOneWrite(i);
+            due2 = SQLiteDbInst.CheckpointDue();
+        }
+        BOOST_REQUIRE(due2);
+        BOOST_CHECK(DriveBoundaryUntilTruncated(WalFileSize));
+        BOOST_CHECK_EQUAL(WalFileSize(), 0u);
+    }
+
+    // Step 2a core behaviour: over-cap commits set the due-flag and make ZERO
+    // checkpoint attempts; the boundary runner consumes the flag. This is the
+    // property that moves the 5-37 s TRUNCATE off the commit path (and off
+    // cs_main, in the daemon's block-boundary caller).
+    BOOST_AUTO_TEST_CASE(commits_defer_and_boundary_runs)
+    {
+        const auto from = SQLiteDbInst.GetWalCheckpointStats();
+
+        bool due = false;
+        for (int i = 1; i <= 800 && !due; i++)
+        {
+            CommitOneWrite(2000 + i);
+            due = SQLiteDbInst.CheckpointDue();
+        }
+        BOOST_REQUIRE_MESSAGE(due, "the WAL never reached the cap");
+
+        const auto mid = SQLiteDbInst.GetWalCheckpointStats();
+        const auto dm = WalStatsDelta(from, mid);
+        BOOST_CHECK_MESSAGE(dm.cap_deferred > 0, "no commit deferred a checkpoint");
+        BOOST_CHECK_MESSAGE(dm.cap_attempts == 0,
+            "the commit path attempted a cap checkpoint - deferral is not working");
+        BOOST_CHECK_MESSAGE(WalFileSize() > 0, "the WAL was truncated inline despite deferral");
+
+        SQLiteDbInst.RunDueCheckpoint();
+        const auto to = SQLiteDbInst.GetWalCheckpointStats();
+        const auto d = WalStatsDelta(from, to);
+        BOOST_CHECK_MESSAGE(!SQLiteDbInst.CheckpointDue(), "the boundary runner did not consume the flag");
+        BOOST_CHECK_MESSAGE(d.cap_attempts > 0 && d.cap_boundary > 0,
+            "the boundary runner made no attempt");
+        BOOST_CHECK_MESSAGE(WalFileSize() == 0, "the boundary runner did not truncate the WAL");
     }
 
     BOOST_AUTO_TEST_SUITE_END()
@@ -153,8 +228,10 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_REQUIRE_EQUAL(sqlite3_exec(reader, "BEGIN;", nullptr, nullptr, nullptr), SQLITE_OK);
         BOOST_REQUIRE_EQUAL(sqlite3_exec(reader, "SELECT COUNT(*) FROM Last;", nullptr, nullptr, nullptr), SQLITE_OK);
 
-        // Write until the WAL is past the cap, so that the commits after this
-        // point really do try to checkpoint - and really do find the WAL pinned.
+        // Write past the cap. Step 2a: these commits only DEFER - the commit
+        // path makes no checkpoint attempt at all, so it cannot wait for the
+        // pinned reader even in principle.
+        const auto base = SQLiteDbInst.GetWalCheckpointStats();
         int version = 0;
         while (WalFileSize() < capBytes && version < 4000)
             CommitOneWrite(++version);
@@ -162,56 +239,53 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_REQUIRE_MESSAGE(WalFileSize() >= capBytes,
             "the WAL never reached the cap (" << WalFileSize() << " bytes after " << version << " commits)");
 
-        // The checkpoint must not wait for the reader. sqlite3_wal_checkpoint_v2()
-        // takes the WAL locks through the connection's busy handler, so a TRUNCATE
-        // that meets a pinned reader used to sleep for the whole -sqltimeout
-        // (10 s by default) inside CommitTransaction(), on the committing thread
-        // and holding the connection lock.
+        const auto dCommits = WalStatsDelta(base, SQLiteDbInst.GetWalCheckpointStats());
+        BOOST_CHECK_MESSAGE(dCommits.cap_attempts == 0,
+            "the commit path attempted a cap checkpoint with the reader pinned");
+        BOOST_CHECK_MESSAGE(dCommits.cap_deferred > 0, "no commit deferred the checkpoint");
+        BOOST_CHECK(SQLiteDbInst.CheckpointDue());
+
+        // The boundary runner must not wait for the reader either.
+        // sqlite3_wal_checkpoint_v2() takes the WAL locks through the
+        // connection's busy handler, so a TRUNCATE that meets a pinned reader
+        // used to sleep for the whole -sqltimeout (10 s by default) inside
+        // CommitTransaction(), on the committing thread and holding the
+        // connection lock. RunDueCheckpoint keeps the no-wait property: the
+        // busy TRUNCATE falls back (passive copy, WAL stays) and returns.
         const auto start = std::chrono::steady_clock::now();
-        CommitOneWrite(++version);
-        const auto commitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        SQLiteDbInst.RunDueCheckpoint();
+        const auto boundaryMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start).count();
 
-        BOOST_CHECK_MESSAGE(commitMs < 2000,
-            "a commit with the reader pinned took " << commitMs
-            << " ms: the checkpoint waited for the reader instead of falling back");
+        BOOST_CHECK_MESSAGE(boundaryMs < 2000,
+            "RunDueCheckpoint waited " << boundaryMs
+            << " ms for the pinned reader instead of falling back");
 
         // Nothing could be truncated while the reader was active...
         BOOST_CHECK_MESSAGE(WalFileSize() > 0, "the WAL was truncated while a reader held it open");
-
-        // ...and nothing was lost: the committed work is readable.
+        // ...the flag stays set for a later boundary, and nothing was lost.
+        BOOST_CHECK(SQLiteDbInst.CheckpointDue());
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
 
-        // The reader goes away, so the next attempt can truncate again.
+        // The reader goes away, so the next boundary can truncate. The failed
+        // attempt armed the retry backoff (up to 4 s, ArmCapRetryBackoff),
+        // which DriveBoundaryUntilTruncated absorbs by waiting on the clock.
         BOOST_REQUIRE_EQUAL(sqlite3_exec(reader, "COMMIT;", nullptr, nullptr, nullptr), SQLITE_OK);
         BOOST_REQUIRE_EQUAL(sqlite3_close(reader), SQLITE_OK);
 
-        // The reader blocked the TRUNCATE, so the commit path is now inside its
-        // retry window (up to 4 s, see ArmCapRetryBackoff). The property under
-        // test is "it truncates once the reader is gone", so wait on the clock
-        // rather than on a commit count that the backoff deliberately slows down.
-        bool truncated = false;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-        while (!truncated && std::chrono::steady_clock::now() < deadline)
-        {
-            CommitOneWrite(++version);
-            truncated = WalFileSize() == 0;
-            if (!truncated)
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-
-        BOOST_CHECK_MESSAGE(truncated, "the checkpoint never truncated the WAL after the reader finished");
+        BOOST_CHECK_MESSAGE(DriveBoundaryUntilTruncated(WalFileSize),
+            "the checkpoint never truncated the WAL after the reader finished");
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
     }
 
-    // The other half of the same situation. A WAL pinned above the cap keeps the
-    // size test true on every following commit, and before the retry backoff that
-    // turned the commit path into a checkpoint-retry loop: the 2026-12-14 s2d
-    // testnet leg attempted 867 cap checkpoints in 25 minutes, 838 of them
-    // refused, each one paying two sqlite3_wal_checkpoint_v2 calls and a log
-    // line. More attempts cannot make a refused truncate succeed, so the attempt
-    // rate has to stay bounded.
-    BOOST_AUTO_TEST_CASE(a_pinned_wal_does_not_make_the_commit_path_retry_every_commit)
+    // The other half of the same situation. Step 2a moves the retry-rate
+    // control to the boundary runner: commits are O(1) flag sets, so even a
+    // permanently pinned WAL cannot turn the commit path into a
+    // checkpoint-retry loop (the 2026-12-14 s2d testnet leg: 867 attempts in
+    // 25 minutes, 838 refused, each paying two sqlite3_wal_checkpoint_v2
+    // calls and a log line). And the boundary runner, driven as fast as a hot
+    // loop can, is rate-limited by the backoff clock - not by the call count.
+    BOOST_AUTO_TEST_CASE(a_pinned_wal_bounds_the_boundary_retry_rate)
     {
         const size_t capBytes = 1024 * 1024;   // the fixture runs -sqlwalcap=1
 
@@ -227,33 +301,48 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_REQUIRE_MESSAGE(WalFileSize() >= capBytes,
             "the WAL never reached the cap (" << WalFileSize() << " bytes after " << version << " commits)");
 
-        // Keep committing while the WAL stays pinned. Roughly 0.5 ms per commit,
-        // so this is thousands of commits - and the attempt count has to follow
-        // the clock, not the commit count. Six seconds spans three retry windows
-        // (500 ms, 1 s, 2 s), so the test can see both directions.
+        // Thousands of commits against a pinned WAL: zero attempts, only flag
+        // sets. Roughly 0.5 ms per commit, so this is thousands of deferrals.
         const auto base = SQLiteDbInst.GetWalCheckpointStats();
         const auto t0 = std::chrono::steady_clock::now();
-        std::chrono::milliseconds elapsed{0};
-        while (elapsed < std::chrono::milliseconds(6000)) {
+        std::chrono::milliseconds commitMs{0};
+        while (commitMs < std::chrono::milliseconds(2000)) {
             CommitOneWrite(++version);
-            elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            commitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - t0);
         }
+        const auto dCommit = WalStatsDelta(base, SQLiteDbInst.GetWalCheckpointStats());
+        BOOST_CHECK_MESSAGE(dCommit.cap_attempts == 0,
+            "the commit path attempted checkpoints against a pinned WAL");
+        BOOST_CHECK_MESSAGE(dCommit.cap_deferred > 0, "the commits did not defer");
 
-        const auto d = WalStatsDelta(base, SQLiteDbInst.GetWalCheckpointStats());
+        // Now drive the boundary as fast as the clock allows for 6 s - the
+        // runner must try, find the reader's refusal, and stay rate-limited by
+        // the backoff (500 ms, doubling to 4 s). Six seconds spans three
+        // retry windows, so the test can see both directions.
+        const auto bBase = SQLiteDbInst.GetWalCheckpointStats();
+        const auto bt0 = std::chrono::steady_clock::now();
+        std::chrono::milliseconds elapsed{0};
+        while (elapsed < std::chrono::milliseconds(6000)) {
+            SQLiteDbInst.RunDueCheckpoint();
+            elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - bt0);
+        }
+
+        const auto d = WalStatsDelta(bBase, SQLiteDbInst.GetWalCheckpointStats());
         BOOST_REQUIRE_MESSAGE(d.cap_attempts > 0,
-            "the commit path never tried a cap checkpoint, so this test proved nothing");
+            "the boundary runner never tried a cap checkpoint, so this test proved nothing");
         BOOST_REQUIRE_MESSAGE(d.cap_busy > 0,
             "the reader did not actually refuse the checkpoint, so this test proved nothing");
 
-        // Upper bound: one attempt per retry window, and the shortest window is
-        // 500 ms, so at most ~2 per second. Measured before the backoff existed:
-        // one attempt per commit, 12 200 here, each one paying two
-        // sqlite3_wal_checkpoint_v2 calls and a log line.
+        // Upper bound: one attempt per retry window, and the shortest window
+        // is 500 ms, so at most ~2 per second.
         BOOST_CHECK_MESSAGE(d.cap_attempts <= elapsed.count() / 500 + 2,
-            "the commit path attempted " << d.cap_attempts << " cap checkpoints in "
+            "the boundary runner attempted " << d.cap_attempts << " cap checkpoints in "
             << elapsed.count() << " ms - retry rate is not bounded");
 
+        // The WAL is still pinned: the flag stays set for a later boundary.
+        BOOST_CHECK(SQLiteDbInst.CheckpointDue());
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
         BOOST_REQUIRE_EQUAL(sqlite3_exec(reader, "COMMIT;", nullptr, nullptr, nullptr), SQLITE_OK);
         BOOST_REQUIRE_EQUAL(sqlite3_close(reader), SQLITE_OK);
@@ -296,6 +385,12 @@ namespace pocketdb_wal_checkpoint_tests
                 BOOST_REQUIRE_EQUAL(sqlite3_exec(db.m_db, "INSERT INTO extra.t VALUES (zeroblob(4096));",
                                                  nullptr, nullptr, nullptr), SQLITE_OK);
             BOOST_REQUIRE_MESSAGE(db.CommitTransaction(), "CommitTransaction() failed");
+
+            // Step 2a: the commit only deferred the cap checkpoint; drive the
+            // boundary (the fixture produces no blocks). The attachment's WAL
+            // is what exceeds the cap, and GetWalFileSize() sums every
+            // attached database, so the boundary runner sees it.
+            db.RunDueCheckpoint();
 
             const size_t wal = WalFileSizeOf("extra");
             grew = grew || wal > 0;
@@ -408,12 +503,14 @@ namespace pocketdb_wal_checkpoint_tests
 
     // S2d checkpoint ownership. The flusher no longer suppresses the commit-path
     // cap checkpoint (that suppression is what let the WAL grow to 7.95 GB in the
-    // S2c leg): the commit path stays the only TRUNCATE actor, because it runs on
-    // the writing connection right after its own commit and therefore never finds
-    // a writer in the way (97/97, 80/80, 83/83 with zero BUSY in the control legs).
-    // The fixture gives the commit path a 1 mb cap (it fires on nearly every
-    // commit) and the flusher a 64 mb trigger (which these tests never reach), so
-    // any truncation of the WAL is attributable to exactly one actor.
+    // S2c leg): under Step 2a the boundary runner (RunDueCheckpoint, on the
+    // writing connection at a quiet point) is the only TRUNCATE actor - commits
+    // only defer - and it runs where no other writer of this connection is in
+    // the way (97/97, 80/80, 83/83 with zero BUSY in the control legs).
+    // The fixture gives the boundary runner a 1 mb cap (a commit defers on
+    // nearly every commit) and the flusher a 64 mb trigger (which these tests
+    // never reach), so any truncation of the WAL is attributable to exactly one
+    // actor.
     struct WalCoexistFixture : public TestingSetup
     {
         WalCoexistFixture() : TestingSetup(CBaseChainParams::REGTEST,
@@ -422,7 +519,13 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_commit_path_with_flusher, WalCoexistFixture)
 
-    BOOST_AUTO_TEST_CASE(commit_path_still_checkpoints_while_the_flusher_is_active)
+    // Step 2a: commits only defer; the boundary runner (RunDueCheckpoint) is
+    // the TRUNCATE actor. The property this guards: the boundary keeps
+    // truncating while the flusher is alive - the flusher holds
+    // CheckpointMutex only for the duration of its (tiny, far-below-trigger)
+    // copies, and the runner skips-and-backs-off around them instead of
+    // stalling.
+    BOOST_AUTO_TEST_CASE(boundary_runner_still_truncates_while_the_flusher_is_active)
     {
         BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundFlusherActive());
 
@@ -431,7 +534,7 @@ namespace pocketdb_wal_checkpoint_tests
         controller.Start(threads);
 
         // The flag flips once the flusher's connection is open - it means "a
-        // pre-copier is alive", not "the commit path may stop checkpointing".
+        // pre-copier is alive", not "the boundary may stop truncating".
         bool active = false;
         for (int i = 0; i < 100 && !active; i++) {
             active = PocketDb::SQLiteDatabase::IsBackgroundFlusherActive();
@@ -441,16 +544,17 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_REQUIRE_MESSAGE(active, "the flusher never registered itself");
 
         // The flusher sits far below its own 64 mb trigger, so a truncating WAL
-        // can only come from the commit path - and it must keep happening while
-        // the flusher is alive.
+        // can only come from the boundary runner - and it must keep happening
+        // while the flusher is alive.
         int version = 0;
         bool truncated = false;
         for (int i = 0; i < 8000 && !truncated; i++) {
             CommitOneWrite(++version);
+            SQLiteDbInst.RunDueCheckpoint();
             truncated = WalFileSize() == 0;
         }
         BOOST_CHECK_MESSAGE(truncated,
-            "the commit-path cap checkpoint stopped while the flusher was alive (wal "
+            "the boundary runner stopped truncating while the flusher was alive (wal "
             << WalFileSize() << " bytes)");
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
 
@@ -458,24 +562,26 @@ namespace pocketdb_wal_checkpoint_tests
         threads.join_all();
         BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundFlusherActive());
 
-        // Nothing changes when the flusher goes away: the commit path is still
-        // the actor (that is the whole point of the design - a dead flusher
-        // degrades to the pre-S2 behaviour instead of growing the WAL).
+        // Nothing changes when the flusher goes away: the boundary runner is
+        // still the actor (that is the whole point of the design - a dead
+        // flusher degrades to the pre-S2 behaviour instead of growing the WAL).
         bool stillCheckpointing = false;
         for (int i = 0; i < 8000 && !stillCheckpointing; i++) {
             CommitOneWrite(++version);
+            SQLiteDbInst.RunDueCheckpoint();
             stillCheckpointing = WalFileSize() == 0;
         }
         BOOST_CHECK_MESSAGE(stillCheckpointing,
-            "the commit-path cap checkpoint stopped after the flusher exited");
+            "the boundary runner stopped truncating after the flusher exited");
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
     }
 
     // What the counters and the backoff do, measured through the counters rather
     // than through timing: while another connection holds the checkpoint lock
-    // (a PASSIVE copy in flight), the commit path must skip - not stall on the
-    // commit, and not retry on every commit afterwards.
-    BOOST_AUTO_TEST_CASE(commit_path_skips_while_a_checkpoint_holds_the_lock)
+    // (a PASSIVE copy in flight), the boundary runner must skip - not stall on
+    // the caller, and not retry on every call afterwards. Under Step 2a the
+    // commit path cannot collide with the lock at all: it only sets a flag.
+    BOOST_AUTO_TEST_CASE(boundary_runner_skips_while_a_checkpoint_holds_the_lock)
     {
         BOOST_REQUIRE(!PocketDb::SQLiteDatabase::IsBackgroundFlusherActive());
 
@@ -499,19 +605,10 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_REQUIRE_MESSAGE(grew, "the WAL never passed the 1 mb cap ("
             << WalFileSize() << " bytes after " << version << " commits)");
 
-        // Keep committing with the WAL over the cap and the lock held. This is
-        // the shape that produced 659 attempts in eight minutes on testnet: the
-        // file size stays over the cap, so every single commit reaches this
-        // point. Both halves of the fix are measured here -
-        //   * cap_attempts must stay 0: the commit path must not start a
-        //     checkpoint while another one holds the lock (no try_lock -> this
-        //     count explodes to roughly the commit count);
-        //   * cap_skipped must stay far below the commit count: a skip arms a
-        //     retry window, so the commit path must not come back on every
-        //     following commit (no backoff -> this count explodes the same way).
-        // Six seconds of commits: long enough to span the retry windows this
-        // measures, and long enough that a pre-armed window from the previous
-        // case in this file has expired.
+        // Step 2a: with the WAL over the cap and the lock held, commits only
+        // DEFER - zero attempts, zero stalls, flag stays set. The shape that
+        // produced 659 attempts in eight minutes on testnet cannot arise: the
+        // commit path no longer attempts anything.
         std::this_thread::sleep_for(std::chrono::milliseconds(4200));
         const int over_cap_commits = 6000;
         const auto locked_t0 = std::chrono::steady_clock::now();
@@ -528,27 +625,40 @@ namespace pocketdb_wal_checkpoint_tests
         BOOST_CHECK_MESSAGE(locked.cap_attempts == 0,
             "the commit path tried " << locked.cap_attempts << " checkpoints while another one "
             "held the lock");
-        BOOST_CHECK_MESSAGE(locked.cap_skipped > 0,
-            "the commit path never reached the cap check, so this test proved nothing");
-        // Same bound as the pinned-reader test: one skip per retry window, never
-        // one per commit.
-        BOOST_CHECK_MESSAGE(locked.cap_skipped <= locked_ms / 500 + 2,
-            "the commit path reached the cap check " << locked.cap_skipped << " times in "
-            << locked_ms << " ms while a checkpoint held the lock - no retry backoff");
+        BOOST_CHECK_MESSAGE(locked.cap_deferred > 0,
+            "the commits never deferred, so this test proved nothing");
+        BOOST_CHECK(SQLiteDbInst.CheckpointDue());
+
+        // Now drive the boundary runner as fast as the clock allows while the
+        // lock is held: it must reach the try-lock (cap_skipped > 0), start no
+        // attempt (cap_attempts == 0), truncate nothing, and stay rate-limited
+        // by the backoff - one skip per retry window, never one per call.
+        const auto bBase = SQLiteDbInst.GetWalCheckpointStats();
+        const auto bt0 = std::chrono::steady_clock::now();
+        std::chrono::milliseconds elapsed{0};
+        while (elapsed < std::chrono::milliseconds(6000)) {
+            SQLiteDbInst.RunDueCheckpoint();
+            elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - bt0);
+        }
+        const auto bd = WalStatsDelta(bBase, SQLiteDbInst.GetWalCheckpointStats());
+        BOOST_CHECK_MESSAGE(bd.cap_attempts == 0,
+            "the boundary runner started " << bd.cap_attempts << " attempts while the lock was held");
+        BOOST_CHECK_MESSAGE(bd.cap_skipped > 0,
+            "the boundary runner never reached the try-lock, so this test proved nothing");
+        BOOST_CHECK_MESSAGE(bd.cap_skipped <= elapsed.count() / 500 + 2,
+            "the boundary runner skipped " << bd.cap_skipped << " times in "
+            << elapsed.count() << " ms while a checkpoint held the lock - no retry backoff");
+        BOOST_CHECK(SQLiteDbInst.CheckpointDue());
 
         held.unlock();
 
-        // Once the lock is free the truncate comes, after the backoff the last
-        // skip armed (at most 4 s): one attempt per backoff window while the WAL
-        // stays over the cap, not one per commit.
+        // Once the lock is free the boundary truncates, after the backoff the
+        // last skip armed (at most 4 s).
         std::this_thread::sleep_for(std::chrono::milliseconds(4200));
         const auto freed = SQLiteDbInst.GetWalCheckpointStats();
-        bool truncated = false;
-        for (int i = 0; i < 8000 && !truncated; i++) {
-            CommitOneWrite(++version);
-            truncated = WalFileSize() == 0;
-        }
-        BOOST_CHECK_MESSAGE(truncated, "the cap checkpoint never ran once the lock was free (wal "
+        BOOST_CHECK_MESSAGE(DriveBoundaryUntilTruncated(WalFileSize),
+            "the cap checkpoint never ran once the lock was free (wal "
             << WalFileSize() << " bytes)");
         BOOST_CHECK_GT(WalStatsDelta(freed, SQLiteDbInst.GetWalCheckpointStats()).cap_attempts, 0);
         BOOST_CHECK_EQUAL(SystemRepoInst.GetDbVersion(), version);
@@ -569,7 +679,10 @@ namespace pocketdb_wal_checkpoint_tests
 
     BOOST_FIXTURE_TEST_SUITE(pocketdb_wal_flusher_under_load, WalFlushLoadFixture)
 
-    BOOST_AUTO_TEST_CASE(commit_path_and_flusher_do_not_collide_under_load)
+    // Step 2a: the boundary runner is driven here at the commit rate - hotter
+    // than production (one boundary per block), which is the stronger form of
+    // the no-collision property against a live flusher.
+    BOOST_AUTO_TEST_CASE(boundary_runner_and_flusher_do_not_collide_under_load)
     {
         PocketServices::WalController controller;
         boost::thread_group threads;
@@ -591,6 +704,7 @@ namespace pocketdb_wal_checkpoint_tests
 
         for (int i = 0; i < 6000; i++) {
             CommitOneWrite(++version);
+            SQLiteDbInst.RunDueCheckpoint();
             const size_t wal = WalFileSize();
             if (wal > wal_peak)
                 wal_peak = wal;
@@ -600,14 +714,16 @@ namespace pocketdb_wal_checkpoint_tests
 
         const auto stats = WalStatsDelta(base, SQLiteDbInst.GetWalCheckpointStats());
         BOOST_REQUIRE_MESSAGE(stats.cap_attempts > 0,
-            "the commit path never checkpointed, so this test proved nothing");
+            "the boundary runner never attempted a checkpoint, so this test proved nothing");
+        BOOST_CHECK_MESSAGE(stats.cap_deferred > 0,
+            "the commits never deferred, so the boundary had nothing to run");
 
         // The point of the fix: a BUSY cap checkpoint must be the exception, not
         // the rule. A BUSY can still be legitimate here (some other connection
         // holds a read mark, which is what pocketdb_wal_cap1_busy_reader
-        // measures), and the commit path must not wait for it - but the shape
-        // this guards is the collision case, where BUSY dominates: 838 busy
-        // against 29 successes in the 2026-12-14 s2d leg.
+        // measures), and the runner must not wait for it - but the shape this
+        // guards is the collision case, where BUSY dominates: 838 busy against
+        // 29 successes in the 2026-12-14 s2d leg.
         BOOST_CHECK_MESSAGE(stats.cap_busy * 5 <= stats.cap_attempts,
             "cap checkpoints went BUSY " << stats.cap_busy << " of " << stats.cap_attempts
             << " attempts");

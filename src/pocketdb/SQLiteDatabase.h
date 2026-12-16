@@ -103,6 +103,15 @@ namespace PocketDb
         int64_t m_cap_retry_after_ms{0};
         int m_cap_backoff_ms{0};
 
+        // Sync-perf Step 2a: a commit that finds the WAL over cap sets this
+        // flag instead of running the TRUNCATE inline - the inline form stalled
+        // the committing thread, and with it cs_main, for 5-37 s per checkpoint
+        // (936 of them cost 36.6% of the 4 h tip window). RunDueCheckpoint()
+        // consumes the flag at a block boundary, outside cs_main.
+        std::atomic<bool> m_checkpoint_due{false};
+        std::atomic<int> m_cap_deferred{0};   // commits that deferred a checkpoint
+        std::atomic<int> m_cap_boundary{0};   // boundary runs that attempted one
+
         void ArmCapRetryBackoff(int64_t now_ms, bool failed);
 
         bool BulkExecute(string sql);
@@ -236,6 +245,19 @@ namespace PocketDb
         // (S2c leg) and grew the WAL file to 8 GB.
         WalCheckpointInfo runCheckpoint(const char* reason);
 
+        // Sync-perf Step 2a: block-boundary checkpoint runner. Consumes the
+        // m_checkpoint_due flag that commits set when the WAL is over cap, and
+        // runs the TRUNCATE here - called from the connect thread at a block
+        // boundary OUTSIDE cs_main (after ProcessNewBlock's ActivateBestChain
+        // returns) and from the web worker after its batch commit. Never blocks
+        // the caller for long: try-locks CheckpointMutex, respects the cap
+        // retry backoff, and on busy/failure leaves the flag set so the next
+        // boundary retries. A no-op when no commit deferred anything.
+        void RunDueCheckpoint();
+
+        // Diagnostics/tests: whether a commit has deferred a cap checkpoint.
+        bool CheckpointDue() const { return m_checkpoint_due.load(); }
+
         // The checkpoint body, with CheckpointMutex() already held. Call it
         // directly only from a place that owns the lock (maybeCheckpoint via
         // try_lock); everyone else uses runCheckpoint / preFlushWal.
@@ -263,12 +285,14 @@ namespace PocketDb
             int cap_skipped = 0;
             int bg_preflushes = 0;
             long long bg_frames = 0;
+            int cap_deferred = 0;   // Step 2a: commits that deferred past the commit path
+            int cap_boundary = 0;   // Step 2a: boundary runs that attempted a checkpoint
         };
 
         WalCheckpointStats GetWalCheckpointStats() const
         {
             return WalCheckpointStats{m_cap_attempts.load(), m_cap_busy.load(), m_cap_skipped.load(),
-                m_bg_preflushes.load(), m_bg_frames.load()};
+                m_bg_preflushes.load(), m_bg_frames.load(), m_cap_deferred.load(), m_cap_boundary.load()};
         }
 
         // True while the background flusher thread is alive with its connection

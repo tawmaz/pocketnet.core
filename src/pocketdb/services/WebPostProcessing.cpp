@@ -309,6 +309,12 @@ namespace PocketServices
             // worker's in-function time in webpviso).
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight (Write commit): %.2fms\n", 0.001 * (double)(nTimeK2 - nTimeK1));
 
+            // Sync-perf Step 2a: the web worker is its own block boundary -
+            // consume any cap checkpoint its commits deferred. web.sqlite3 is
+            // small and this thread is off the sync critical path, so running
+            // it here keeps the commit path stall-free like the main handle.
+            sqliteDbInst->RunDueCheckpoint();
+
             int64_t nTime4 = GetTimeMicros();
             LogPrint(BCLog::BENCH, "    - WebPostProcessor::ProcessNextHeight: %.2fms _ batch=%d\n", 0.001 * (double)(nTime4 - nTime1), endHeight - startHeight + 1);
 

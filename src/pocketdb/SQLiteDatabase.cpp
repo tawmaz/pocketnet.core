@@ -491,10 +491,12 @@ namespace PocketDb
             // background flusher's own connection (its preflush counters) and the
             // Chain write handle (its cap counters) - m_db_path tells them apart.
             const WalCheckpointStats stats = GetWalCheckpointStats();
-            if (stats.cap_attempts || stats.cap_busy || stats.cap_skipped || stats.bg_preflushes)
-                LogPrintf("PocketDb: WAL checkpoint stats (%s): cap attempts=%d busy=%d skipped=%d, "
-                          "preflush cycles=%d copied=%lld frames\n",
+            if (stats.cap_attempts || stats.cap_busy || stats.cap_skipped || stats.bg_preflushes
+                || stats.cap_deferred || stats.cap_boundary)
+                LogPrintf("PocketDb: WAL checkpoint stats (%s): cap attempts=%d busy=%d skipped=%d "
+                          "deferred=%d boundary=%d, preflush cycles=%d copied=%lld frames\n",
                     m_db_path, stats.cap_attempts, stats.cap_busy, stats.cap_skipped,
+                    stats.cap_deferred, stats.cap_boundary,
                     stats.bg_preflushes, stats.bg_frames);
         }
 
@@ -967,48 +969,89 @@ namespace PocketDb
         if (wal_bytes < m_wal_cap_bytes)
             return;
 
-        // The file size is a high-water mark, not the amount of un-checkpointed
-        // data: once the WAL has been this big it stays "over cap" until a
-        // TRUNCATE resets the write offset, so this test passes on many
-        // consecutive commits. After a failed attempt (busy, or the flusher holds
-        // the checkpoint lock) back off instead of retrying every commit - the
-        // s2d leg produced 659 pointless attempts in eight minutes that way - but
-        // never throttle a healthy cycle, so the controls' behaviour is unchanged.
+        // Sync-perf Step 2a: DEFER the TRUNCATE to a block boundary instead of
+        // running it inline. The inline form ran inside CommitTransaction on
+        // the committing thread - which for the block path is under cs_main -
+        // and the 936 checkpoints of the 4 h tip window cost a mean 5.62 s
+        // (max 37.3 s) each of frozen RPC/P2P. Setting the flag is O(1);
+        // RunDueCheckpoint() consumes it at a boundary outside cs_main, with
+        // the same backoff / try-lock / busy machinery this function used to
+        // own (now living in RunDueCheckpoint).
+        //
+        // The file size is a high-water mark, not un-checkpointed data: once
+        // the WAL has been this big it stays "over cap" until a TRUNCATE
+        // resets the write offset, so the flag stays set across commits -
+        // fine, the boundary runner rate-limits attempts via the backoff.
+        ++m_cap_deferred;
+        m_checkpoint_due.store(true);
+    }
+
+    void SQLiteDatabase::RunDueCheckpoint()
+    {
+        if (isReadOnlyConnect)
+            return;
+        if (m_wal_cap_bytes == 0)
+            return;
+        if (!m_checkpoint_due.load())
+            return;
+
+        // Something already truncated it (the close-time checkpoint, or a
+        // successful run between the flag read and here): nothing left to do.
+        if (GetWalFileSize() < m_wal_cap_bytes)
+        {
+            m_checkpoint_due.store(false);
+            return;
+        }
+
         const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         if (now < m_cap_retry_after_ms)
-            return;
+            return;   // backoff window - retry at a later boundary
 
         // The background flusher checkpoints the same databases from its own
         // connection. Take the lock only if it is free: waiting here would put
-        // the flusher's copy time on the commit path, which is the hitch the S2c
-        // design note warns about, so this commit just skips and the next one
-        // truncates.
+        // the flusher's copy time on the boundary - the hitch the S2c design
+        // note warns about - so the flag stays set and the next boundary tries.
         std::unique_lock<std::mutex> lock(CheckpointMutex(), std::try_to_lock);
-        if (!lock.owns_lock()) {
+        if (!lock.owns_lock())
+        {
             ++m_cap_skipped;
             ArmCapRetryBackoff(now, true);
             return;
         }
 
         ++m_cap_attempts;
+        ++m_cap_boundary;
 
-        // This runs on the writing connection right after its own commit, which
-        // is the only place a TRUNCATE checkpoint reliably succeeds (see the
-        // -sqlwalflush notes in SQLiteDatabase.h). When the background flusher is
-        // alive it has already copied most of these frames into the database
-        // file, so the copy work left here is roughly its lag behind the writer.
+        // Called on the writing connection at a quiet point (our own last
+        // transaction is committed; the close-time and flusher paths keep
+        // their own locking). Other threads may hold a transaction on this
+        // connection - wallet/mempool/RPC on the main handle - which is safe
+        // (SQLite is in serialized mode) and surfaces as SQLITE_BUSY if it
+        // conflicts: handled below by keeping the flag set and backing off,
+        // never by blocking the boundary. The backoff fields are only touched
+        // by each instance's single boundary caller (connect thread for the
+        // main handle, web worker for the web handle).
         const WalCheckpointInfo info = runCheckpointLocked("cap");
         const bool failed = info.result != SQLITE_OK
-            // A checkpoint that reports success but still leaves the WAL over the
-            // cap (TRUNCATE refused, PASSIVE copied instead) did not reset the
-            // write offset either: retry it at a bounded rate rather than on every
-            // following commit, or the WAL file grows while every commit pays for
-            // a copy.
+            || (info.result & 0xff) == SQLITE_BUSY
+            // A checkpoint that reports success but still leaves the WAL over
+            // the cap (TRUNCATE refused, PASSIVE copied instead) did not reset
+            // the write offset either: keep the flag set and retry at a
+            // bounded rate rather than on every following boundary.
             || info.wal_after >= m_wal_cap_bytes;
         if (info.result != SQLITE_OK && (info.result & 0xff) == SQLITE_BUSY)
             ++m_cap_busy;
-        ArmCapRetryBackoff(now, failed);
+
+        if (failed)
+        {
+            ArmCapRetryBackoff(now, true);   // flag stays set; next boundary retries
+        }
+        else
+        {
+            m_checkpoint_due.store(false);
+            ArmCapRetryBackoff(now, false);  // healthy cycle resets the window
+        }
     }
 
     void SQLiteDatabase::ArmCapRetryBackoff(int64_t now_ms, bool failed)
