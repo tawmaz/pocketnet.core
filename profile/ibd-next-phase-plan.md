@@ -591,3 +591,8 @@ phased 2a/2b/2c with the recommendation to ship 2a (checkpoint outside `cs_main`
 liveness win, low risk) and decide 2b on evidence. Not implemented: threading
 refactor of the sync path at a single-digit-% ceiling, without the full §5 test
 suite, would violate the spirit of the consensus-neutrality directive.
+| 17:39 | Node restarted (user asked about LAN peer 192.168.1.20) + second peer 192.168.1.241 added. Started the Step 2a task (plan §4 phase 2a): checkpoint TRUNCATE off the commit path. |
+| 17:51-18:11 | **Baseline liveness probe** (pre-2a binary, inline checkpoints): 5,541+ probes, **87 timeouts (1.6%)**, 85 of 87 inside checkpoint stall windows; in-window p95 1.32 s. The freeze, captured live. |
+| 18:11-18:46 | Step 2a implemented + committed (`c238a334`): commits defer (`m_checkpoint_due`), `RunDueCheckpoint()` at the block boundary outside cs_main. All nine WAL suites green (cap1/busy/attached/flush rewritten for the deferral model; new `commits_defer_and_boundary_runs`). |
+| 18:46-19:07 | **Step 2a liveness probe**: 9,336 probes, **1 failure (0.011%)**; inside 193 checkpoint windows: **4,853 ok, 0 timeouts**, in-window p50 4.0 ms / p95 8.9 ms; overall p50 4.5 ms (baseline 21.2). Sync rate unchanged (23.9 blk/s). Failure rate down **145x**; checkpoints fired ~2x more often and RPC stayed alive. The single failure sat between windows (not a checkpoint). |
+| 19:07 | Node left running on `pocketcoind-step2a` with both LAN peers (.20, .241), syncing toward tip. Step 2a acceptance met: liveness win measured, throughput unchanged, all tests green. |

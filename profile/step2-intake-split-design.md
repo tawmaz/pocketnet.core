@@ -133,6 +133,36 @@ the 64 MB cap covers it).
 | **2b** | Intake/connect split: queue + connect thread + §3.1/§3.2 moves. | The 3–8% throughput ceiling | High — threading refactor; needs TSAN + reorg-under-load + equivalence suites |
 | **2c** | Pre-validation worker pool (parallel `CheckBlock`). | Marginal over 2b (intake already overlaps connect); measure first | Deferred until 2b data says it's needed |
 
+> **2a IMPLEMENTED + MEASURED 2026-12-16** (`c238a334` on `db_optimization`):
+> commits over cap set an atomic `m_checkpoint_due` flag instead of running
+> the TRUNCATE inline; `RunDueCheckpoint()` consumes it at the boundary after
+> `ProcessNewBlock`'s `ActivateBestChain` (outside `cs_main`) and from the web
+> worker after its batch commit. The old backoff / try-lock / busy-fallback
+> machinery moved into the runner; close-time checkpointing unchanged. All
+> nine WAL test suites green (cap1/busy_reader/attached/flush rewritten for
+> the deferral model; new `commits_defer_and_boundary_runs` proves commits
+> attempt nothing and the boundary consumes the flag).
+>
+> **Liveness A/B** (`profile/wal_checkpoint_probe.sh`, 20 min each, same
+> datadir/supply regime, `profile/probe_analysis.py`):
+>
+> | | baseline (inline) | Step 2a (boundary) |
+> |---|---|---|
+> | probes / fails | 5,548 / **87** (1.59%) | 9,336 / **1** (0.011%) |
+> | probes inside checkpoint stall windows | 350 ok + **85 timed out** | 4,853 ok + **0 timed out** |
+> | in-window latency p50 / p95 | 19.8 ms / **1.32 s** | 4.0 ms / **8.9 ms** |
+> | overall latency p50 / p95 / p99 | 21.2 / 201.5 / 970.6 ms | **4.5 / 97.9 / 234.7 ms** |
+> | cap checkpoints in leg | 102 (mean 5.88 s, max 31.3 s) | 193 (mean 6.25 s, max 44.7 s) |
+> | sync rate | ~24 blk/s | 23.9 blk/s |
+>
+> 98% of baseline failures landed inside checkpoint windows; under 2a, more
+> than half of all probes landed inside windows and every one was answered,
+> while checkpoints fired ~2x more often. The single 2a failure sat in a gap
+> between windows (not a checkpoint; likely a chainstate leveldb flush) -
+> 0.01% of probes, out of 2a's scope. Throughput unchanged, as designed: the
+> connect thread still blocks during the TRUNCATE (that is phase 2b's
+> overlap); what 2a fixes is that `cs_main` is free while it does.
+
 **Recommendation:** ship 2a next phase, measure with the RPC-probe +
 matched-height gates, then decide 2b on evidence. 2a captures the liveness win
 at a fraction of 2b's risk, and 2b's design (this document) is unchanged by
