@@ -300,9 +300,15 @@ From `AGENTS.md` at the repository root — read it first:
 
 ## 9. Environment
 
-- `/root/.pocketcoin-test` holds a mainnet datadir at h≈1.09 M with
-  `main.sqlite3` ≈ 4.9 GB — used read-only by `queryplan.py`. The node is
-  stopped. It is a *test* datadir; the harness wipes it per scenario.
+- `/root/.pocketcoin-test` holds a mainnet datadir — **corrected 2026-12-16:
+  it is at h≈424,869 with `main.sqlite3` ≈ 1.5 GB and `Registry` ≈ 2.1 M rows,
+  not h≈1.09 M / 4.9 GB / 6.6 M.** The harness wiped the 1.09 M datadir when
+  `tipcap2048` started and the run was stopped at ~425 k; `webpviso` then ran
+  on top of it. Anything that needs the 1.07 M-era data (query-plan analysis at
+  production depth, insert-bench fidelity, `Checking rewards` sizing) must
+  resume-sync this datadir to ~1.07 M first (~2.4 h at 76 blk/s) or synthesize
+  the depth in the bench harness. The node is stopped. It is a *test* datadir;
+  the harness wipes it per scenario.
 - `/root/archives/testnet3_h1750549_20261214T0213Z.tar.gz` +
   `/root/archives/restore_testnet.sh` restore the frozen testnet baseline
   (~6 min) if a testnet leg is ever needed.
