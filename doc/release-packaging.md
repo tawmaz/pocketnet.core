@@ -36,9 +36,8 @@ use the configure-time `PACKAGE_VERSION` only (no sha); the workflow renames the
 Note the deb's internal `Version:` field is the configure `PACKAGE_VERSION`
 (`0.22.21`), *without* the sha suffix.
 
-On the `syncing_performance_optimization` branch the version is `0.23.0`
-(bumped by `7f724cb3`, after the `0.22.21` tag), so artifacts are named
-`pocketnetcore_0.23.0-<sha>_...` and the deb carries `Version: 0.23.0`.
+On the `syncing_performance_optimization` branch the version is `70.22.22`, so artifacts are named
+`pocketnetcore_70.22.22-<sha>_...` and the deb carries `Version: 70.22.22`.
 
 ## 2. Artifact contents (verified against the real 0.22.21 assets)
 
@@ -134,7 +133,7 @@ testing, not for release parity. The packaging workflow builds with Qt
 Actions → **Release packaging** → *Run workflow*:
 
 * `ref` — branch/tag/sha to package (default: the dispatched ref)
-* `release_tag` — release tag (default: `v<version>`, e.g. `v0.23.0-b63a059f`)
+* `release_tag` — release tag (default: `v<version>`, e.g. `v70.22.22-b63a059f`)
 * `prerelease` — mark as prerelease (default: yes)
 
 Re-running with an existing tag replaces that release.
