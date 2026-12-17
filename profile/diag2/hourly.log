@@ -1,0 +1,2 @@
+2026-12-17T02:06Z height=390547 rate=55 db_bytes=1341562880 ckpt=2.051s peers=12 notes=ok - first clean hour; ckpt 1.8-3.8s at 1.34GB DB (baseline 2.7-3.0s at 0.4GB); startup-file errors benign first-run
+2026-12-17T03:07Z height=663610 rate=76 db_bytes=2475048960 ckpt=mean3.98s/max16.5s(last60) peers=12 notes=checkpoint duty cycle climbing: cadence 10-25s (was 45-60s in hr1), ~20-33% of wall clock in TRUNCATE; spikes 7-16s emerging at 2.5GB DB - scaling signal appearing

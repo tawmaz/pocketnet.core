@@ -1,0 +1,1015 @@
+
+
+
+
+
+2026-12-17T00:46:28Z Pocketnet Core version 0.23.0-c0d021ef (release build)
+2026-12-17T00:46:28Z Assuming ancestors of block ddfe32b9030c2ed7f44a0facdb8b616f1e4ed586f512a26babd8794682756766 have valid signatures.
+2026-12-17T00:46:28Z Setting nMinimumChainWork=0000000000000000000000000000000000000000000000bd46f7f896eadfed01
+2026-12-17T00:46:28Z Using the 'sse4(1way),sse41(4way),avx2(8way)' SHA256 implementation
+2026-12-17T00:46:28Z Using RdSeed as additional entropy source
+2026-12-17T00:46:28Z Using RdRand as an additional entropy source
+2026-12-17T00:46:28Z Default data directory /root/.pocketcoin
+2026-12-17T00:46:28Z Using data directory /root/.pocketcoin-test
+2026-12-17T00:46:28Z Config file: /root/.pocketcoin-test/pocketcoin.conf (not found, skipping)
+2026-12-17T00:46:28Z Command-line arg: addnode="192.168.1.20:37070"
+2026-12-17T00:46:28Z Command-line arg: addnode="192.168.1.241:37070"
+2026-12-17T00:46:28Z Command-line arg: datadir="/root/.pocketcoin-test"
+2026-12-17T00:46:28Z Command-line arg: rest=""
+2026-12-17T00:46:28Z Command-line arg: sqlcachesize="512"
+2026-12-17T00:46:28Z Command-line arg: sqlsync="normal"
+2026-12-17T00:46:28Z Command-line arg: static=""
+2026-12-17T00:46:28Z Command-line arg: whitelist="192.168.1.20"
+2026-12-17T00:46:28Z Command-line arg: whitelist="192.168.1.241"
+2026-12-17T00:46:28Z Using at most 125 automatic connections (524288 file descriptors available)
+2026-12-17T00:46:28Z Using 16 MiB out of 32/2 requested for signature cache, able to store 524288 elements
+2026-12-17T00:46:28Z Using 16 MiB out of 32/2 requested for script execution cache, able to store 524288 elements
+2026-12-17T00:46:28Z Script verification uses 9 additional threads
+2026-12-17T00:46:28Z init message: Loading Pocket DB...
+2026-12-17T00:46:28Z SQLite usage version: 3042000
+2026-12-17T00:46:28Z scheduler thread start
+2026-12-17T00:46:28Z SQLite journal_mode value: wal
+2026-12-17T00:46:28Z SQLite synchronous value: 1
+2026-12-17T00:46:28Z SQLite cache_size (main:W): -524288
+2026-12-17T00:46:28Z init message: Updating Pocket DB `main.sqlite3` structure..
+2026-12-17T00:46:28Z Updating Pocket DB `main.sqlite3` structure..
+2026-12-17T00:46:28Z Migrating moderation juries
+2026-12-17T00:46:28Z SQLite cache_size (web:W): -524288
+2026-12-17T00:46:28Z init message: Updating Pocket DB `web.sqlite3` structure..
+2026-12-17T00:46:28Z Updating Pocket DB `web.sqlite3` structure..
+2026-12-17T00:46:28Z PocketDb: WAL checkpoint (close) completed: wal 160712 -> 0 bytes in 0.050 s (TRUNCATE reports no frame counters)
+2026-12-17T00:46:28Z Migrating search index
+2026-12-17T00:46:28Z SQLite database version: 3
+2026-12-17T00:46:28Z Using random cookie authentication.
+2026-12-17T00:46:28Z Generated RPC authentication cookie /root/.pocketcoin-test/.cookie
+2026-12-17T00:46:28Z HTTP: starting Main worker threads: 4
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z HTTP: starting Public HTTP worker threads: GET: 4, POST: 2
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z HTTP: starting Public HTTPS worker threads: GET: 4, POST: 2
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z HTTP: starting Static worker threads: 1
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z HTTP: starting Rest worker threads: 1
+2026-12-17T00:46:28Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:28Z Using wallet directory /root/.pocketcoin-test
+2026-12-17T00:46:28Z init message: Verifying wallet(s)...
+2026-12-17T00:46:28Z Using BerkeleyDB version Berkeley DB 5.3.28: (September  9, 2013)
+2026-12-17T00:46:28Z Using wallet /root/.pocketcoin-test/wallet.dat
+2026-12-17T00:46:28Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-17T00:46:28Z init message: Loading banlist...
+2026-12-17T00:46:28Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/banlist.dat
+2026-12-17T00:46:28Z Invalid or missing banlist.dat; recreating
+2026-12-17T00:46:28Z SetNetworkActive: true
+2026-12-17T00:46:28Z Using /16 prefix for IP bucketing
+2026-12-17T00:46:28Z Cache configuration:
+2026-12-17T00:46:28Z * Using 2.0 MiB for block index database
+2026-12-17T00:46:28Z * Using 8.0 MiB for chain state database
+2026-12-17T00:46:28Z * Using 160.0 MiB for in-memory UTXO set (plus up to 286.1 MiB of unused mempool space)
+2026-12-17T00:46:28Z init message: Loading block index...
+2026-12-17T00:46:28Z Switching active chainstate to Chainstate [ibd] @ height -1 (null)
+2026-12-17T00:46:28Z Opening LevelDB in /root/.pocketcoin-test/blocks/index
+2026-12-17T00:46:28Z Opened LevelDB successfully
+2026-12-17T00:46:28Z Using obfuscation key for /root/.pocketcoin-test/blocks/index: 0000000000000000
+2026-12-17T00:46:28Z LoadBlockIndexDB: last block file = 0
+2026-12-17T00:46:28Z LoadBlockIndexDB: last block file info: CBlockFileInfo(blocks=0, size=0, heights=0...0, time=1970-01-01...1970-01-01)
+2026-12-17T00:46:28Z Checking all blk files are present...
+2026-12-17T00:46:28Z Initializing databases...
+2026-12-17T00:46:28Z Opening LevelDB in /root/.pocketcoin-test/chainstate
+2026-12-17T00:46:28Z Opened LevelDB successfully
+2026-12-17T00:46:28Z Wrote new obfuscate key for /root/.pocketcoin-test/chainstate: 2103487beae698ef
+2026-12-17T00:46:28Z Using obfuscation key for /root/.pocketcoin-test/chainstate: 2103487beae698ef
+2026-12-17T00:46:28Z  block index             177ms
+2026-12-17T00:46:28Z init message: Loading wallet...
+2026-12-17T00:46:28Z BerkeleyEnvironment::Open: LogDir=/root/.pocketcoin-test/database ErrorFile=/root/.pocketcoin-test/db.log
+2026-12-17T00:46:31Z loadblk thread start
+2026-12-17T00:46:31Z Failed to open mempool file from disk. Continuing anyway.
+2026-12-17T00:46:31Z block tree size = 1
+2026-12-17T00:46:31Z Best block: 00000fd0f6633d395541056e8adc32961e15f8133674b2e3937c4d210ced6f3f (0)
+2026-12-17T00:46:31Z loadblk thread exit
+2026-12-17T00:46:31Z Staker worker thread started for "[default wallet]"
+2026-12-17T00:46:31Z WebPostProcessor: starting thread worker
+2026-12-17T00:46:31Z Bound to 127.0.0.1:38084
+2026-12-17T00:46:31Z torcontrol thread start
+2026-12-17T00:46:31Z Bound to [::]:37070
+2026-12-17T00:46:31Z Bound to 0.0.0.0:37070
+2026-12-17T00:46:31Z init message: Loading P2P addresses...
+2026-12-17T00:46:31Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/peers.dat
+2026-12-17T00:46:31Z Invalid or missing peers.dat; recreating
+2026-12-17T00:46:31Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:31Z WebPostProcessor: pausing web indexing during initial block download (-webpauseibd=0 restores always-indexing)
+2026-12-17T00:46:31Z ERROR: DeserializeFileDB: Failed to open file /root/.pocketcoin-test/anchors.dat
+2026-12-17T00:46:31Z 0 block-relay-only anchors will be tried for connections.
+2026-12-17T00:46:31Z init message: Starting network threads...
+2026-12-17T00:46:31Z net thread start
+2026-12-17T00:46:31Z dnsseed thread start
+2026-12-17T00:46:31Z addcon thread start
+2026-12-17T00:46:31Z 0 addresses found from DNS seeds
+2026-12-17T00:46:31Z dnsseed thread exit
+2026-12-17T00:46:31Z opencon thread start
+2026-12-17T00:46:31Z msghand thread start
+2026-12-17T00:46:31Z SQLite cache_size (main:R): -524288
+2026-12-17T00:46:31Z init message: Done loading
+2026-12-17T00:46:31Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157313, peer=0 (full-relay)
+2026-12-17T00:46:37Z New outbound peer connected: version=/Satoshi:0.23.0/, blocks=1433813, peer=1 (full-relay)
+2026-12-17T00:47:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157313, peer=2 (full-relay)
+2026-12-17T00:48:12Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157315, peer=3 (full-relay)
+2026-12-17T00:48:15Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157315, peer=4 (full-relay)
+2026-12-17T00:48:24Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157316, peer=5 (full-relay)
+2026-12-17T00:48:28Z PocketDb: WAL checkpoint (cap) completed: wal 537033792 -> 0 bytes in 1.226 s (TRUNCATE reports no frame counters)
+2026-12-17T00:48:34Z E4 hand-off: direct=918 cache=4081 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=43
+2026-12-17T00:48:38Z PocketDb: WAL checkpoint (cap) completed: wal 539464592 -> 0 bytes in 2.040 s (TRUNCATE reports no frame counters)
+2026-12-17T00:48:47Z Peer=2 is stalling block download, disconnecting
+2026-12-17T00:48:50Z PocketDb: WAL checkpoint (cap) completed: wal 565358792 -> 0 bytes in 1.276 s (TRUNCATE reports no frame counters)
+2026-12-17T00:48:52Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157317, peer=6 (full-relay)
+2026-12-17T00:48:55Z E4 hand-off: direct=1136 cache=8863 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=50
+2026-12-17T00:48:58Z PocketDb: WAL checkpoint (cap) completed: wal 537161512 -> 0 bytes in 1.419 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:05Z PocketDb: WAL checkpoint (cap) completed: wal 536996712 -> 0 bytes in 1.414 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:10Z E4 hand-off: direct=1320 cache=13679 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=87
+2026-12-17T00:49:13Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 1.500 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:20Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 1.311 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:25Z E4 hand-off: direct=1463 cache=18536 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=6
+2026-12-17T00:49:25Z PrevBlock cache at height 20000: 0 hits, 0 misses
+2026-12-17T00:49:27Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157317, peer=7 (full-relay)
+2026-12-17T00:49:29Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 1.509 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:38Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 1.696 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:39Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157317, peer=8 (full-relay)
+2026-12-17T00:49:40Z E4 hand-off: direct=1707 cache=23292 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=216
+2026-12-17T00:49:47Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 1.603 s (TRUNCATE reports no frame counters)
+2026-12-17T00:49:53Z E4 hand-off: direct=1935 cache=28064 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=8
+2026-12-17T00:49:56Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 1.905 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:05Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 1.551 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:09Z E4 hand-off: direct=2143 cache=32856 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:50:14Z PocketDb: WAL checkpoint (cap) completed: wal 537569392 -> 0 bytes in 1.497 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:16Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157319, peer=9 (full-relay)
+2026-12-17T00:50:23Z PocketDb: WAL checkpoint (cap) completed: wal 536980232 -> 0 bytes in 1.469 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:24Z E4 hand-off: direct=4086 cache=35913 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:50:24Z PrevBlock cache at height 40000: 0 hits, 0 misses
+2026-12-17T00:50:32Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 1.950 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:38Z E4 hand-off: direct=7909 cache=37090 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:50:42Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 2.328 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:52Z PocketDb: WAL checkpoint (cap) completed: wal 536897832 -> 0 bytes in 2.567 s (TRUNCATE reports no frame counters)
+2026-12-17T00:50:55Z E4 hand-off: direct=11619 cache=38380 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:51:02Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 2.399 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:11Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 1.957 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:11Z E4 hand-off: direct=15458 cache=39541 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:51:20Z PocketDb: WAL checkpoint (cap) completed: wal 536934912 -> 0 bytes in 1.866 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:27Z PocketDb: WAL checkpoint (cap) completed: wal 536901952 -> 0 bytes in 1.431 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:30Z E4 hand-off: direct=18555 cache=41444 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:51:30Z PrevBlock cache at height 60000: 0 hits, 0 misses
+2026-12-17T00:51:34Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 1.607 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:42Z PocketDb: WAL checkpoint (cap) completed: wal 536959632 -> 0 bytes in 2.025 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:50Z PocketDb: WAL checkpoint (cap) completed: wal 537128552 -> 0 bytes in 2.147 s (TRUNCATE reports no frame counters)
+2026-12-17T00:51:52Z E4 hand-off: direct=21494 cache=43505 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:51:57Z PocketDb: WAL checkpoint (cap) completed: wal 537153272 -> 0 bytes in 1.431 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:04Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 1.367 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:12Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 1.407 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:15Z E4 hand-off: direct=25831 cache=44168 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:52:20Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 1.539 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:28Z PocketDb: WAL checkpoint (cap) completed: wal 537074992 -> 0 bytes in 1.580 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:36Z PocketDb: WAL checkpoint (cap) completed: wal 537474632 -> 0 bytes in 1.550 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:37Z E4 hand-off: direct=28854 cache=46145 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:52:44Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 1.453 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:53Z PocketDb: WAL checkpoint (cap) completed: wal 537087352 -> 0 bytes in 2.181 s (TRUNCATE reports no frame counters)
+2026-12-17T00:52:54Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157324, peer=10 (full-relay)
+2026-12-17T00:52:59Z E4 hand-off: direct=33326 cache=46673 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:52:59Z PrevBlock cache at height 80000: 0 hits, 0 misses
+2026-12-17T00:53:02Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 2.151 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:11Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 2.154 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:20Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 1.699 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:23Z E4 hand-off: direct=37176 cache=47823 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=4
+2026-12-17T00:53:29Z PocketDb: WAL checkpoint (cap) completed: wal 537260392 -> 0 bytes in 1.576 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:38Z PocketDb: WAL checkpoint (cap) completed: wal 537322192 -> 0 bytes in 1.812 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:45Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 1.685 s (TRUNCATE reports no frame counters)
+2026-12-17T00:53:47Z E4 hand-off: direct=41319 cache=48680 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:53:53Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 1.830 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:01Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 1.691 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:07Z E4 hand-off: direct=46053 cache=48946 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:54:09Z PocketDb: WAL checkpoint (cap) completed: wal 537474632 -> 0 bytes in 1.794 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:15Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157325, peer=11 (full-relay)
+2026-12-17T00:54:17Z PocketDb: WAL checkpoint (cap) completed: wal 536926672 -> 0 bytes in 1.756 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:29Z PocketDb: WAL checkpoint (cap) completed: wal 618894072 -> 0 bytes in 2.327 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:32Z E4 hand-off: direct=47707 cache=52292 reread=1 | scoresCache: hits=0 misses=0 | handoffSize=0
+2026-12-17T00:54:32Z PrevBlock cache at height 100000: 0 hits, 0 misses
+2026-12-17T00:54:39Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 2.513 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:48Z PocketDb: WAL checkpoint (cap) completed: wal 537182112 -> 0 bytes in 2.089 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:56Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 1.761 s (TRUNCATE reports no frame counters)
+2026-12-17T00:54:57Z E4 hand-off: direct=51395 cache=53604 reread=1 | scoresCache: hits=4998 misses=0 | handoffSize=0
+2026-12-17T00:55:05Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 1.633 s (TRUNCATE reports no frame counters)
+2026-12-17T00:55:14Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 1.911 s (TRUNCATE reports no frame counters)
+2026-12-17T00:55:17Z E4 hand-off: direct=54706 cache=55293 reread=1 | scoresCache: hits=9998 misses=0 | handoffSize=0
+2026-12-17T00:55:23Z PocketDb: WAL checkpoint (cap) completed: wal 537519952 -> 0 bytes in 1.930 s (TRUNCATE reports no frame counters)
+2026-12-17T00:55:32Z PocketDb: WAL checkpoint (cap) completed: wal 537515832 -> 0 bytes in 1.762 s (TRUNCATE reports no frame counters)
+2026-12-17T00:55:38Z E4 hand-off: direct=57204 cache=57795 reread=1 | scoresCache: hits=14998 misses=0 | handoffSize=3
+2026-12-17T00:55:41Z PocketDb: WAL checkpoint (cap) completed: wal 537285112 -> 0 bytes in 1.753 s (TRUNCATE reports no frame counters)
+2026-12-17T00:55:52Z PocketDb: WAL checkpoint (cap) completed: wal 537618832 -> 0 bytes in 2.547 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:01Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 2.262 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:02Z E4 hand-off: direct=59669 cache=60330 reread=1 | scoresCache: hits=19998 misses=0 | handoffSize=0
+2026-12-17T00:56:02Z PrevBlock cache at height 120000: 20000 hits, 0 misses
+2026-12-17T00:56:11Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 1.571 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:20Z PocketDb: WAL checkpoint (cap) completed: wal 537355152 -> 0 bytes in 1.911 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:25Z E4 hand-off: direct=62263 cache=62736 reread=1 | scoresCache: hits=24998 misses=0 | handoffSize=0
+2026-12-17T00:56:30Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 2.002 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:40Z PocketDb: WAL checkpoint (cap) completed: wal 536901952 -> 0 bytes in 2.067 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:50Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 2.027 s (TRUNCATE reports no frame counters)
+2026-12-17T00:56:52Z E4 hand-off: direct=65292 cache=64707 reread=1 | scoresCache: hits=29998 misses=0 | handoffSize=0
+2026-12-17T00:57:00Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 2.102 s (TRUNCATE reports no frame counters)
+2026-12-17T00:57:11Z PocketDb: WAL checkpoint (cap) completed: wal 537021432 -> 0 bytes in 1.907 s (TRUNCATE reports no frame counters)
+2026-12-17T00:57:11Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157328, peer=13 (full-relay)
+2026-12-17T00:57:11Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157328, peer=14 (block-relay)
+2026-12-17T00:57:15Z E4 hand-off: direct=67716 cache=67283 reread=1 | scoresCache: hits=34998 misses=0 | handoffSize=356
+2026-12-17T00:57:22Z PocketDb: WAL checkpoint (cap) completed: wal 537198592 -> 0 bytes in 3.332 s (TRUNCATE reports no frame counters)
+2026-12-17T00:57:33Z PocketDb: WAL checkpoint (cap) completed: wal 537091472 -> 0 bytes in 1.734 s (TRUNCATE reports no frame counters)
+2026-12-17T00:57:41Z E4 hand-off: direct=69844 cache=70155 reread=1 | scoresCache: hits=39998 misses=0 | handoffSize=15
+2026-12-17T00:57:41Z PrevBlock cache at height 140000: 40000 hits, 0 misses
+2026-12-17T00:57:46Z PocketDb: WAL checkpoint (cap) completed: wal 537058512 -> 0 bytes in 3.421 s (TRUNCATE reports no frame counters)
+2026-12-17T00:57:55Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 2.083 s (TRUNCATE reports no frame counters)
+2026-12-17T00:58:07Z PocketDb: WAL checkpoint (cap) completed: wal 537054392 -> 0 bytes in 1.480 s (TRUNCATE reports no frame counters)
+2026-12-17T00:58:09Z E4 hand-off: direct=72960 cache=72039 reread=1 | scoresCache: hits=44998 misses=0 | handoffSize=0
+2026-12-17T00:58:18Z PocketDb: WAL checkpoint (cap) completed: wal 537202712 -> 0 bytes in 1.842 s (TRUNCATE reports no frame counters)
+2026-12-17T00:58:24Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157328, peer=15 (block-relay)
+2026-12-17T00:58:29Z PocketDb: WAL checkpoint (cap) completed: wal 537565272 -> 0 bytes in 2.321 s (TRUNCATE reports no frame counters)
+2026-12-17T00:58:37Z Peer=13 is stalling block download, disconnecting
+2026-12-17T00:58:40Z PocketDb: WAL checkpoint (cap) completed: wal 538459312 -> 0 bytes in 2.556 s (TRUNCATE reports no frame counters)
+2026-12-17T00:58:41Z E4 hand-off: direct=74264 cache=75735 reread=1 | scoresCache: hits=49998 misses=0 | handoffSize=403
+2026-12-17T00:58:54Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 2.797 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:06Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.270 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:19Z PocketDb: WAL checkpoint (cap) completed: wal 537243912 -> 0 bytes in 2.996 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:22Z E4 hand-off: direct=76804 cache=78195 reread=1 | scoresCache: hits=54998 misses=0 | handoffSize=0
+2026-12-17T00:59:30Z PocketDb: WAL checkpoint (cap) completed: wal 538582912 -> 0 bytes in 2.748 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:41Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 2.743 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:53Z PocketDb: WAL checkpoint (cap) completed: wal 536967872 -> 0 bytes in 3.462 s (TRUNCATE reports no frame counters)
+2026-12-17T00:59:56Z E4 hand-off: direct=78637 cache=81362 reread=1 | scoresCache: hits=59998 misses=0 | handoffSize=0
+2026-12-17T00:59:56Z PrevBlock cache at height 160000: 60000 hits, 0 misses
+2026-12-17T01:00:04Z PocketDb: WAL checkpoint (cap) completed: wal 537091472 -> 0 bytes in 2.381 s (TRUNCATE reports no frame counters)
+2026-12-17T01:00:15Z PocketDb: WAL checkpoint (cap) completed: wal 537128552 -> 0 bytes in 2.472 s (TRUNCATE reports no frame counters)
+2026-12-17T01:00:29Z PocketDb: WAL checkpoint (cap) completed: wal 537083232 -> 0 bytes in 3.118 s (TRUNCATE reports no frame counters)
+2026-12-17T01:00:34Z E4 hand-off: direct=81590 cache=83409 reread=1 | scoresCache: hits=64998 misses=0 | handoffSize=0
+2026-12-17T01:00:41Z PocketDb: WAL checkpoint (cap) completed: wal 538084392 -> 0 bytes in 2.288 s (TRUNCATE reports no frame counters)
+2026-12-17T01:00:43Z Leaving block file 0: CBlockFileInfo(blocks=166008, size=134216929, heights=0...166007, time=2019-01-21...2019-06-05)
+2026-12-17T01:00:55Z PocketDb: WAL checkpoint (cap) completed: wal 536885472 -> 0 bytes in 2.049 s (TRUNCATE reports no frame counters)
+2026-12-17T01:01:11Z PocketDb: WAL checkpoint (cap) completed: wal 538158552 -> 0 bytes in 2.811 s (TRUNCATE reports no frame counters)
+2026-12-17T01:01:15Z E4 hand-off: direct=84100 cache=85899 reread=1 | scoresCache: hits=69998 misses=0 | handoffSize=0
+2026-12-17T01:01:24Z PocketDb: WAL checkpoint (cap) completed: wal 537581752 -> 0 bytes in 2.188 s (TRUNCATE reports no frame counters)
+2026-12-17T01:01:38Z PocketDb: WAL checkpoint (cap) completed: wal 536988472 -> 0 bytes in 2.437 s (TRUNCATE reports no frame counters)
+2026-12-17T01:01:52Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 2.438 s (TRUNCATE reports no frame counters)
+2026-12-17T01:01:54Z E4 hand-off: direct=87141 cache=87858 reread=1 | scoresCache: hits=74998 misses=0 | handoffSize=0
+2026-12-17T01:01:56Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157333, peer=16 (full-relay)
+2026-12-17T01:02:06Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 1.947 s (TRUNCATE reports no frame counters)
+2026-12-17T01:02:22Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 3.289 s (TRUNCATE reports no frame counters)
+2026-12-17T01:02:33Z E4 hand-off: direct=89383 cache=90616 reread=1 | scoresCache: hits=79998 misses=0 | handoffSize=4
+2026-12-17T01:02:33Z PrevBlock cache at height 180000: 80000 hits, 0 misses
+2026-12-17T01:02:39Z PocketDb: WAL checkpoint (cap) completed: wal 537437552 -> 0 bytes in 3.775 s (TRUNCATE reports no frame counters)
+2026-12-17T01:02:55Z PocketDb: WAL checkpoint (cap) completed: wal 537070872 -> 0 bytes in 2.529 s (TRUNCATE reports no frame counters)
+2026-12-17T01:03:11Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 2.543 s (TRUNCATE reports no frame counters)
+2026-12-17T01:03:20Z E4 hand-off: direct=91440 cache=93559 reread=1 | scoresCache: hits=84998 misses=0 | handoffSize=2
+2026-12-17T01:03:27Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 3.177 s (TRUNCATE reports no frame counters)
+2026-12-17T01:03:43Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 2.991 s (TRUNCATE reports no frame counters)
+2026-12-17T01:03:56Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157335, peer=17 (block-relay)
+2026-12-17T01:04:01Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 2.187 s (TRUNCATE reports no frame counters)
+2026-12-17T01:04:19Z PocketDb: WAL checkpoint (cap) completed: wal 538199752 -> 0 bytes in 3.588 s (TRUNCATE reports no frame counters)
+2026-12-17T01:04:23Z E4 hand-off: direct=92340 cache=97659 reread=1 | scoresCache: hits=89998 misses=0 | handoffSize=0
+2026-12-17T01:04:36Z PocketDb: WAL checkpoint (cap) completed: wal 537342792 -> 0 bytes in 3.659 s (TRUNCATE reports no frame counters)
+2026-12-17T01:04:51Z PocketDb: WAL checkpoint (cap) completed: wal 537499352 -> 0 bytes in 2.688 s (TRUNCATE reports no frame counters)
+2026-12-17T01:05:13Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 2.121 s (TRUNCATE reports no frame counters)
+2026-12-17T01:05:36Z PocketDb: WAL checkpoint (cap) completed: wal 537124432 -> 0 bytes in 2.276 s (TRUNCATE reports no frame counters)
+2026-12-17T01:05:44Z Peer=11 is stalling block download, disconnecting
+2026-12-17T01:05:59Z PocketDb: WAL checkpoint (cap) completed: wal 648825872 -> 0 bytes in 3.870 s (TRUNCATE reports no frame counters)
+2026-12-17T01:06:03Z E4 hand-off: direct=93356 cache=101643 reread=1 | scoresCache: hits=94998 misses=0 | handoffSize=4
+2026-12-17T01:06:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157336, peer=18 (full-relay)
+2026-12-17T01:06:15Z PocketDb: WAL checkpoint (cap) completed: wal 537161512 -> 0 bytes in 2.489 s (TRUNCATE reports no frame counters)
+2026-12-17T01:06:32Z PocketDb: WAL checkpoint (cap) completed: wal 538937232 -> 0 bytes in 2.869 s (TRUNCATE reports no frame counters)
+2026-12-17T01:06:47Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 2.100 s (TRUNCATE reports no frame counters)
+2026-12-17T01:07:03Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 1.896 s (TRUNCATE reports no frame counters)
+2026-12-17T01:07:11Z E4 hand-off: direct=94454 cache=105545 reread=1 | scoresCache: hits=99998 misses=0 | handoffSize=0
+2026-12-17T01:07:11Z PrevBlock cache at height 200000: 100000 hits, 0 misses
+2026-12-17T01:07:19Z PocketDb: WAL checkpoint (cap) completed: wal 536980232 -> 0 bytes in 1.925 s (TRUNCATE reports no frame counters)
+2026-12-17T01:07:35Z PocketDb: WAL checkpoint (cap) completed: wal 537882512 -> 0 bytes in 1.809 s (TRUNCATE reports no frame counters)
+2026-12-17T01:07:51Z PocketDb: WAL checkpoint (cap) completed: wal 537552912 -> 0 bytes in 1.637 s (TRUNCATE reports no frame counters)
+2026-12-17T01:08:09Z PocketDb: WAL checkpoint (cap) completed: wal 537091472 -> 0 bytes in 1.599 s (TRUNCATE reports no frame counters)
+2026-12-17T01:08:26Z E4 hand-off: direct=95351 cache=109648 reread=1 | scoresCache: hits=104998 misses=0 | handoffSize=4
+2026-12-17T01:08:30Z PocketDb: WAL checkpoint (cap) completed: wal 536910192 -> 0 bytes in 2.709 s (TRUNCATE reports no frame counters)
+2026-12-17T01:08:49Z PocketDb: WAL checkpoint (cap) completed: wal 537379872 -> 0 bytes in 3.160 s (TRUNCATE reports no frame counters)
+2026-12-17T01:09:20Z PocketDb: WAL checkpoint (cap) completed: wal 537433432 -> 0 bytes in 13.268 s (TRUNCATE reports no frame counters)
+2026-12-17T01:09:39Z PocketDb: WAL checkpoint (cap) completed: wal 537161512 -> 0 bytes in 1.840 s (TRUNCATE reports no frame counters)
+2026-12-17T01:09:48Z E4 hand-off: direct=96837 cache=113162 reread=1 | scoresCache: hits=109998 misses=0 | handoffSize=6
+2026-12-17T01:09:57Z PocketDb: WAL checkpoint (cap) completed: wal 537260392 -> 0 bytes in 1.902 s (TRUNCATE reports no frame counters)
+2026-12-17T01:10:14Z PocketDb: WAL checkpoint (cap) completed: wal 537206832 -> 0 bytes in 2.212 s (TRUNCATE reports no frame counters)
+2026-12-17T01:10:34Z PocketDb: WAL checkpoint (cap) completed: wal 537083232 -> 0 bytes in 2.758 s (TRUNCATE reports no frame counters)
+2026-12-17T01:10:55Z PocketDb: WAL checkpoint (cap) completed: wal 536980232 -> 0 bytes in 1.736 s (TRUNCATE reports no frame counters)
+2026-12-17T01:11:13Z PocketDb: WAL checkpoint (cap) completed: wal 537746552 -> 0 bytes in 1.832 s (TRUNCATE reports no frame counters)
+2026-12-17T01:11:17Z E4 hand-off: direct=97928 cache=117071 reread=1 | scoresCache: hits=114998 misses=0 | handoffSize=7
+2026-12-17T01:11:35Z PocketDb: WAL checkpoint (cap) completed: wal 537359272 -> 0 bytes in 1.737 s (TRUNCATE reports no frame counters)
+2026-12-17T01:11:52Z PocketDb: WAL checkpoint (cap) completed: wal 539155592 -> 0 bytes in 1.691 s (TRUNCATE reports no frame counters)
+2026-12-17T01:12:15Z PocketDb: WAL checkpoint (cap) completed: wal 537190352 -> 0 bytes in 1.752 s (TRUNCATE reports no frame counters)
+2026-12-17T01:12:31Z E4 hand-off: direct=98821 cache=121178 reread=1 | scoresCache: hits=119998 misses=0 | handoffSize=6
+2026-12-17T01:12:31Z PrevBlock cache at height 220000: 120000 hits, 0 misses
+2026-12-17T01:12:34Z PocketDb: WAL checkpoint (cap) completed: wal 536951392 -> 0 bytes in 1.731 s (TRUNCATE reports no frame counters)
+2026-12-17T01:12:59Z PocketDb: WAL checkpoint (cap) completed: wal 592142912 -> 0 bytes in 1.947 s (TRUNCATE reports no frame counters)
+2026-12-17T01:13:20Z PocketDb: WAL checkpoint (cap) completed: wal 538475792 -> 0 bytes in 3.169 s (TRUNCATE reports no frame counters)
+2026-12-17T01:13:41Z PocketDb: WAL checkpoint (cap) completed: wal 537606472 -> 0 bytes in 2.103 s (TRUNCATE reports no frame counters)
+2026-12-17T01:13:50Z E4 hand-off: direct=99198 cache=125801 reread=1 | scoresCache: hits=124998 misses=0 | handoffSize=6
+2026-12-17T01:13:58Z PocketDb: WAL checkpoint (cap) completed: wal 560373592 -> 0 bytes in 3.451 s (TRUNCATE reports no frame counters)
+2026-12-17T01:14:10Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 4.042 s (TRUNCATE reports no frame counters)
+2026-12-17T01:14:21Z PocketDb: WAL checkpoint (cap) completed: wal 536910192 -> 0 bytes in 3.157 s (TRUNCATE reports no frame counters)
+2026-12-17T01:14:26Z E4 hand-off: direct=100154 cache=129845 reread=1 | scoresCache: hits=129998 misses=0 | handoffSize=0
+2026-12-17T01:14:32Z PocketDb: WAL checkpoint (cap) completed: wal 537050272 -> 0 bytes in 3.225 s (TRUNCATE reports no frame counters)
+2026-12-17T01:14:43Z PocketDb: WAL checkpoint (cap) completed: wal 537087352 -> 0 bytes in 3.458 s (TRUNCATE reports no frame counters)
+2026-12-17T01:14:54Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 4.278 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:07Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 5.285 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:09Z E4 hand-off: direct=102534 cache=132465 reread=1 | scoresCache: hits=134998 misses=0 | handoffSize=0
+2026-12-17T01:15:18Z PocketDb: WAL checkpoint (cap) completed: wal 537223312 -> 0 bytes in 2.767 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:27Z PocketDb: WAL checkpoint (cap) completed: wal 536959632 -> 0 bytes in 2.465 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:36Z PocketDb: WAL checkpoint (cap) completed: wal 537095592 -> 0 bytes in 2.636 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:40Z Peer=18 is stalling block download, disconnecting
+2026-12-17T01:15:47Z PocketDb: WAL checkpoint (cap) completed: wal 541067272 -> 0 bytes in 2.421 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:47Z E4 hand-off: direct=104769 cache=135230 reread=1 | scoresCache: hits=139998 misses=0 | handoffSize=28
+2026-12-17T01:15:47Z PrevBlock cache at height 240000: 140000 hits, 0 misses
+2026-12-17T01:15:55Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.452 s (TRUNCATE reports no frame counters)
+2026-12-17T01:15:58Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157346, peer=19 (full-relay)
+2026-12-17T01:16:05Z PocketDb: WAL checkpoint (cap) completed: wal 537132672 -> 0 bytes in 2.697 s (TRUNCATE reports no frame counters)
+2026-12-17T01:16:16Z PocketDb: WAL checkpoint (cap) completed: wal 537305712 -> 0 bytes in 3.747 s (TRUNCATE reports no frame counters)
+2026-12-17T01:16:22Z E4 hand-off: direct=107194 cache=137805 reread=1 | scoresCache: hits=144998 misses=0 | handoffSize=0
+2026-12-17T01:16:26Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 3.686 s (TRUNCATE reports no frame counters)
+2026-12-17T01:16:54Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 19.872 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:03Z PocketDb: WAL checkpoint (cap) completed: wal 537816592 -> 0 bytes in 2.504 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:12Z PocketDb: WAL checkpoint (cap) completed: wal 536976112 -> 0 bytes in 2.683 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:20Z PocketDb: WAL checkpoint (cap) completed: wal 536885472 -> 0 bytes in 2.108 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:21Z E4 hand-off: direct=108576 cache=141423 reread=1 | scoresCache: hits=149998 misses=0 | handoffSize=0
+2026-12-17T01:17:30Z PocketDb: WAL checkpoint (cap) completed: wal 537198592 -> 0 bytes in 1.893 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:39Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 1.842 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:49Z PocketDb: WAL checkpoint (cap) completed: wal 537112072 -> 0 bytes in 2.356 s (TRUNCATE reports no frame counters)
+2026-12-17T01:17:53Z E4 hand-off: direct=110746 cache=144253 reread=1 | scoresCache: hits=154998 misses=0 | handoffSize=0
+2026-12-17T01:17:58Z PocketDb: WAL checkpoint (cap) completed: wal 537425192 -> 0 bytes in 2.069 s (TRUNCATE reports no frame counters)
+2026-12-17T01:18:11Z PocketDb: WAL checkpoint (cap) completed: wal 542834752 -> 0 bytes in 4.674 s (TRUNCATE reports no frame counters)
+2026-12-17T01:18:12Z Leaving block file 1: CBlockFileInfo(blocks=91080, size=133979117, heights=166008...257144, time=2019-06-05...2019-08-08)
+2026-12-17T01:18:23Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 2.404 s (TRUNCATE reports no frame counters)
+2026-12-17T01:18:37Z PocketDb: WAL checkpoint (cap) completed: wal 536897832 -> 0 bytes in 1.908 s (TRUNCATE reports no frame counters)
+2026-12-17T01:18:43Z E4 hand-off: direct=112492 cache=147507 reread=1 | scoresCache: hits=159998 misses=0 | handoffSize=0
+2026-12-17T01:18:43Z PrevBlock cache at height 260000: 160000 hits, 0 misses
+2026-12-17T01:18:52Z PocketDb: WAL checkpoint (cap) completed: wal 537548792 -> 0 bytes in 2.016 s (TRUNCATE reports no frame counters)
+2026-12-17T01:19:25Z PocketDb: WAL checkpoint (cap) completed: wal 625041112 -> 0 bytes in 20.008 s (TRUNCATE reports no frame counters)
+2026-12-17T01:19:38Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 2.134 s (TRUNCATE reports no frame counters)
+2026-12-17T01:19:57Z PocketDb: WAL checkpoint (cap) completed: wal 536971992 -> 0 bytes in 2.657 s (TRUNCATE reports no frame counters)
+2026-12-17T01:19:59Z E4 hand-off: direct=113551 cache=151448 reread=1 | scoresCache: hits=164998 misses=0 | handoffSize=5
+2026-12-17T01:20:12Z PocketDb: WAL checkpoint (cap) completed: wal 537248032 -> 0 bytes in 2.898 s (TRUNCATE reports no frame counters)
+2026-12-17T01:20:26Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 3.876 s (TRUNCATE reports no frame counters)
+2026-12-17T01:20:40Z PocketDb: WAL checkpoint (cap) completed: wal 537017312 -> 0 bytes in 4.500 s (TRUNCATE reports no frame counters)
+2026-12-17T01:20:50Z E4 hand-off: direct=115294 cache=154705 reread=1 | scoresCache: hits=169998 misses=0 | handoffSize=8
+2026-12-17T01:21:11Z PocketDb: WAL checkpoint (cap) completed: wal 537301592 -> 0 bytes in 16.607 s (TRUNCATE reports no frame counters)
+2026-12-17T01:21:26Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 3.110 s (TRUNCATE reports no frame counters)
+2026-12-17T01:21:40Z PocketDb: WAL checkpoint (cap) completed: wal 537120312 -> 0 bytes in 3.728 s (TRUNCATE reports no frame counters)
+2026-12-17T01:21:53Z PocketDb: WAL checkpoint (cap) completed: wal 542468072 -> 0 bytes in 3.266 s (TRUNCATE reports no frame counters)
+2026-12-17T01:22:08Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.874 s (TRUNCATE reports no frame counters)
+2026-12-17T01:22:09Z E4 hand-off: direct=116502 cache=158497 reread=1 | scoresCache: hits=174998 misses=0 | handoffSize=6
+2026-12-17T01:22:22Z PocketDb: WAL checkpoint (cap) completed: wal 537276872 -> 0 bytes in 2.278 s (TRUNCATE reports no frame counters)
+2026-12-17T01:22:40Z PocketDb: WAL checkpoint (cap) completed: wal 537112072 -> 0 bytes in 3.775 s (TRUNCATE reports no frame counters)
+2026-12-17T01:22:55Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 2.535 s (TRUNCATE reports no frame counters)
+2026-12-17T01:23:07Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 3.498 s (TRUNCATE reports no frame counters)
+2026-12-17T01:23:13Z E4 hand-off: direct=117412 cache=162587 reread=1 | scoresCache: hits=179998 misses=0 | handoffSize=9
+2026-12-17T01:23:13Z PrevBlock cache at height 280000: 180000 hits, 0 misses
+2026-12-17T01:23:18Z PocketDb: WAL checkpoint (cap) completed: wal 539567592 -> 0 bytes in 2.672 s (TRUNCATE reports no frame counters)
+2026-12-17T01:23:31Z PocketDb: WAL checkpoint (cap) completed: wal 537243912 -> 0 bytes in 3.061 s (TRUNCATE reports no frame counters)
+2026-12-17T01:23:44Z PocketDb: WAL checkpoint (cap) completed: wal 539015512 -> 0 bytes in 2.757 s (TRUNCATE reports no frame counters)
+2026-12-17T01:23:57Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 2.916 s (TRUNCATE reports no frame counters)
+2026-12-17T01:24:04Z Peer=3 is stalling block download, disconnecting
+2026-12-17T01:24:09Z E4 hand-off: direct=118939 cache=166060 reread=1 | scoresCache: hits=184998 misses=0 | handoffSize=133
+2026-12-17T01:24:12Z PocketDb: WAL checkpoint (cap) completed: wal 588649152 -> 0 bytes in 2.871 s (TRUNCATE reports no frame counters)
+2026-12-17T01:24:13Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157354, peer=21 (full-relay)
+2026-12-17T01:24:27Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 2.126 s (TRUNCATE reports no frame counters)
+2026-12-17T01:24:42Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 3.486 s (TRUNCATE reports no frame counters)
+2026-12-17T01:24:56Z PocketDb: WAL checkpoint (cap) completed: wal 537194472 -> 0 bytes in 4.767 s (TRUNCATE reports no frame counters)
+2026-12-17T01:25:08Z PocketDb: WAL checkpoint (cap) completed: wal 537215072 -> 0 bytes in 4.160 s (TRUNCATE reports no frame counters)
+2026-12-17T01:25:11Z E4 hand-off: direct=119865 cache=170134 reread=1 | scoresCache: hits=189998 misses=0 | handoffSize=11
+2026-12-17T01:25:20Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 3.669 s (TRUNCATE reports no frame counters)
+2026-12-17T01:25:30Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.389 s (TRUNCATE reports no frame counters)
+2026-12-17T01:25:41Z PocketDb: WAL checkpoint (cap) completed: wal 538146192 -> 0 bytes in 2.450 s (TRUNCATE reports no frame counters)
+2026-12-17T01:25:55Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 3.326 s (TRUNCATE reports no frame counters)
+2026-12-17T01:26:00Z E4 hand-off: direct=120846 cache=174153 reread=1 | scoresCache: hits=194998 misses=0 | handoffSize=20
+2026-12-17T01:26:07Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 4.296 s (TRUNCATE reports no frame counters)
+2026-12-17T01:26:21Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 2.772 s (TRUNCATE reports no frame counters)
+2026-12-17T01:26:34Z PocketDb: WAL checkpoint (cap) completed: wal 537791872 -> 0 bytes in 2.833 s (TRUNCATE reports no frame counters)
+2026-12-17T01:26:47Z PocketDb: WAL checkpoint (cap) completed: wal 537561152 -> 0 bytes in 3.814 s (TRUNCATE reports no frame counters)
+2026-12-17T01:26:54Z E4 hand-off: direct=121325 cache=178674 reread=1 | scoresCache: hits=199998 misses=0 | handoffSize=3
+2026-12-17T01:26:54Z PrevBlock cache at height 300000: 200000 hits, 0 misses
+2026-12-17T01:27:00Z PocketDb: WAL checkpoint (cap) completed: wal 537614712 -> 0 bytes in 2.719 s (TRUNCATE reports no frame counters)
+2026-12-17T01:27:31Z PocketDb: WAL checkpoint (cap) completed: wal 537190352 -> 0 bytes in 22.622 s (TRUNCATE reports no frame counters)
+2026-12-17T01:27:44Z PocketDb: WAL checkpoint (cap) completed: wal 537239792 -> 0 bytes in 2.808 s (TRUNCATE reports no frame counters)
+2026-12-17T01:27:53Z PocketDb: WAL checkpoint (cap) completed: wal 536996712 -> 0 bytes in 3.183 s (TRUNCATE reports no frame counters)
+2026-12-17T01:27:55Z Peer=14 is stalling block download, disconnecting
+2026-12-17T01:28:02Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157357, peer=22 (block-relay)
+2026-12-17T01:28:08Z PocketDb: WAL checkpoint (cap) completed: wal 536959632 -> 0 bytes in 3.718 s (TRUNCATE reports no frame counters)
+2026-12-17T01:28:16Z E4 hand-off: direct=121547 cache=183452 reread=1 | scoresCache: hits=204998 misses=0 | handoffSize=13
+2026-12-17T01:28:24Z PocketDb: WAL checkpoint (cap) completed: wal 537009072 -> 0 bytes in 3.844 s (TRUNCATE reports no frame counters)
+2026-12-17T01:28:55Z PocketDb: WAL checkpoint (cap) completed: wal 537557032 -> 0 bytes in 18.758 s (TRUNCATE reports no frame counters)
+2026-12-17T01:29:11Z PocketDb: WAL checkpoint (cap) completed: wal 537305712 -> 0 bytes in 3.971 s (TRUNCATE reports no frame counters)
+2026-12-17T01:29:26Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 2.900 s (TRUNCATE reports no frame counters)
+2026-12-17T01:29:30Z E4 hand-off: direct=122751 cache=187248 reread=1 | scoresCache: hits=209998 misses=0 | handoffSize=8
+2026-12-17T01:29:45Z PocketDb: WAL checkpoint (cap) completed: wal 537021432 -> 0 bytes in 3.152 s (TRUNCATE reports no frame counters)
+2026-12-17T01:30:01Z PocketDb: WAL checkpoint (cap) completed: wal 537227432 -> 0 bytes in 4.229 s (TRUNCATE reports no frame counters)
+2026-12-17T01:30:14Z PocketDb: WAL checkpoint (cap) completed: wal 537091472 -> 0 bytes in 2.605 s (TRUNCATE reports no frame counters)
+2026-12-17T01:30:24Z E4 hand-off: direct=123337 cache=191662 reread=1 | scoresCache: hits=214998 misses=0 | handoffSize=1
+2026-12-17T01:30:28Z PocketDb: WAL checkpoint (cap) completed: wal 537058512 -> 0 bytes in 2.708 s (TRUNCATE reports no frame counters)
+2026-12-17T01:30:44Z PocketDb: WAL checkpoint (cap) completed: wal 601478832 -> 0 bytes in 3.976 s (TRUNCATE reports no frame counters)
+2026-12-17T01:30:56Z PocketDb: WAL checkpoint (cap) completed: wal 537004952 -> 0 bytes in 3.695 s (TRUNCATE reports no frame counters)
+2026-12-17T01:31:01Z Peer=0 is stalling block download, disconnecting
+2026-12-17T01:31:05Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157359, peer=23 (full-relay)
+2026-12-17T01:31:11Z PocketDb: WAL checkpoint (cap) completed: wal 537136792 -> 0 bytes in 3.477 s (TRUNCATE reports no frame counters)
+2026-12-17T01:31:12Z E4 hand-off: direct=124109 cache=195890 reread=1 | scoresCache: hits=219998 misses=0 | handoffSize=444
+2026-12-17T01:31:12Z PrevBlock cache at height 320000: 220000 hits, 0 misses
+2026-12-17T01:31:25Z PocketDb: WAL checkpoint (cap) completed: wal 537169752 -> 0 bytes in 2.808 s (TRUNCATE reports no frame counters)
+2026-12-17T01:31:30Z Peer=23 is stalling block download, disconnecting
+2026-12-17T01:31:39Z PocketDb: WAL checkpoint (cap) completed: wal 537235672 -> 0 bytes in 2.850 s (TRUNCATE reports no frame counters)
+2026-12-17T01:31:50Z PocketDb: WAL checkpoint (cap) completed: wal 544289112 -> 0 bytes in 3.599 s (TRUNCATE reports no frame counters)
+2026-12-17T01:31:51Z E4 hand-off: direct=124888 cache=200111 reread=1 | scoresCache: hits=224998 misses=0 | handoffSize=16
+2026-12-17T01:32:08Z PocketDb: WAL checkpoint (cap) completed: wal 538117352 -> 0 bytes in 8.347 s (TRUNCATE reports no frame counters)
+2026-12-17T01:32:08Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157359, peer=24 (full-relay)
+2026-12-17T01:32:18Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 2.248 s (TRUNCATE reports no frame counters)
+2026-12-17T01:32:23Z Peer=24 is stalling block download, disconnecting
+2026-12-17T01:32:30Z PocketDb: WAL checkpoint (cap) completed: wal 540280352 -> 0 bytes in 2.373 s (TRUNCATE reports no frame counters)
+2026-12-17T01:32:36Z E4 hand-off: direct=125373 cache=204626 reread=1 | scoresCache: hits=229998 misses=0 | handoffSize=73
+2026-12-17T01:32:41Z PocketDb: WAL checkpoint (cap) completed: wal 537552912 -> 0 bytes in 2.311 s (TRUNCATE reports no frame counters)
+2026-12-17T01:32:52Z PocketDb: WAL checkpoint (cap) completed: wal 537165632 -> 0 bytes in 2.573 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:02Z PocketDb: WAL checkpoint (cap) completed: wal 537009072 -> 0 bytes in 1.849 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:03Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157360, peer=25 (full-relay)
+2026-12-17T01:33:12Z PocketDb: WAL checkpoint (cap) completed: wal 536959632 -> 0 bytes in 2.786 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:16Z Peer=25 is stalling block download, disconnecting
+2026-12-17T01:33:19Z E4 hand-off: direct=126728 cache=208271 reread=1 | scoresCache: hits=234998 misses=0 | handoffSize=370
+2026-12-17T01:33:24Z PocketDb: WAL checkpoint (cap) completed: wal 537598232 -> 0 bytes in 1.887 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:36Z PocketDb: WAL checkpoint (cap) completed: wal 537223312 -> 0 bytes in 5.306 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:45Z PocketDb: WAL checkpoint (cap) completed: wal 537936072 -> 0 bytes in 2.065 s (TRUNCATE reports no frame counters)
+2026-12-17T01:33:51Z E4 hand-off: direct=128625 cache=211374 reread=1 | scoresCache: hits=239998 misses=0 | handoffSize=2
+2026-12-17T01:33:51Z PrevBlock cache at height 340000: 240000 hits, 0 misses
+2026-12-17T01:33:54Z PocketDb: WAL checkpoint (cap) completed: wal 537079112 -> 0 bytes in 1.851 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:04Z PocketDb: WAL checkpoint (cap) completed: wal 537116192 -> 0 bytes in 2.242 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:04Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157362, peer=26 (full-relay)
+2026-12-17T01:34:13Z PocketDb: WAL checkpoint (cap) completed: wal 536926672 -> 0 bytes in 2.475 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:23Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 2.742 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:25Z E4 hand-off: direct=130451 cache=214548 reread=1 | scoresCache: hits=244998 misses=0 | handoffSize=0
+2026-12-17T01:34:32Z PocketDb: WAL checkpoint (cap) completed: wal 537285112 -> 0 bytes in 2.183 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:37Z Leaving block file 2: CBlockFileInfo(blocks=89686, size=134217032, heights=256775...346774, time=2019-08-08...2019-10-10)
+2026-12-17T01:34:44Z PocketDb: WAL checkpoint (cap) completed: wal 537260392 -> 0 bytes in 3.516 s (TRUNCATE reports no frame counters)
+2026-12-17T01:34:56Z PocketDb: WAL checkpoint (cap) completed: wal 537091472 -> 0 bytes in 4.214 s (TRUNCATE reports no frame counters)
+2026-12-17T01:35:02Z E4 hand-off: direct=132347 cache=217652 reread=1 | scoresCache: hits=249998 misses=0 | handoffSize=115
+2026-12-17T01:35:06Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 3.033 s (TRUNCATE reports no frame counters)
+2026-12-17T01:35:18Z PocketDb: WAL checkpoint (cap) completed: wal 537338672 -> 0 bytes in 3.838 s (TRUNCATE reports no frame counters)
+2026-12-17T01:35:29Z PocketDb: WAL checkpoint (cap) completed: wal 536926672 -> 0 bytes in 3.665 s (TRUNCATE reports no frame counters)
+2026-12-17T01:35:50Z PocketDb: WAL checkpoint (cap) completed: wal 537915472 -> 0 bytes in 2.601 s (TRUNCATE reports no frame counters)
+2026-12-17T01:36:21Z E4 hand-off: direct=134149 cache=220850 reread=1 | scoresCache: hits=254998 misses=0 | handoffSize=24
+2026-12-17T01:36:27Z PocketDb: WAL checkpoint (cap) completed: wal 537285112 -> 0 bytes in 2.025 s (TRUNCATE reports no frame counters)
+2026-12-17T01:36:56Z PocketDb: WAL checkpoint (cap) completed: wal 537017312 -> 0 bytes in 1.977 s (TRUNCATE reports no frame counters)
+2026-12-17T01:37:30Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 1.898 s (TRUNCATE reports no frame counters)
+2026-12-17T01:38:11Z PocketDb: WAL checkpoint (cap) completed: wal 537557032 -> 0 bytes in 2.189 s (TRUNCATE reports no frame counters)
+2026-12-17T01:38:45Z PocketDb: WAL checkpoint (cap) completed: wal 537074992 -> 0 bytes in 2.138 s (TRUNCATE reports no frame counters)
+2026-12-17T01:39:14Z E4 hand-off: direct=134568 cache=225431 reread=1 | scoresCache: hits=259998 misses=0 | handoffSize=12
+2026-12-17T01:39:14Z PrevBlock cache at height 360000: 260000 hits, 0 misses
+2026-12-17T01:39:16Z PocketDb: WAL checkpoint (cap) completed: wal 537643552 -> 0 bytes in 1.853 s (TRUNCATE reports no frame counters)
+2026-12-17T01:39:50Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 1.965 s (TRUNCATE reports no frame counters)
+2026-12-17T01:40:20Z PocketDb: WAL checkpoint (cap) completed: wal 537577632 -> 0 bytes in 2.415 s (TRUNCATE reports no frame counters)
+2026-12-17T01:40:51Z PocketDb: WAL checkpoint (cap) completed: wal 537495232 -> 0 bytes in 2.568 s (TRUNCATE reports no frame counters)
+2026-12-17T01:41:28Z PocketDb: WAL checkpoint (cap) completed: wal 537548792 -> 0 bytes in 1.874 s (TRUNCATE reports no frame counters)
+2026-12-17T01:42:04Z PocketDb: WAL checkpoint (cap) completed: wal 538595272 -> 0 bytes in 3.252 s (TRUNCATE reports no frame counters)
+2026-12-17T01:42:31Z E4 hand-off: direct=135124 cache=229875 reread=1 | scoresCache: hits=264998 misses=0 | handoffSize=14
+2026-12-17T01:42:40Z PocketDb: WAL checkpoint (cap) completed: wal 537610592 -> 0 bytes in 1.836 s (TRUNCATE reports no frame counters)
+2026-12-17T01:43:12Z PocketDb: WAL checkpoint (cap) completed: wal 539040232 -> 0 bytes in 2.385 s (TRUNCATE reports no frame counters)
+2026-12-17T01:43:44Z PocketDb: WAL checkpoint (cap) completed: wal 537112072 -> 0 bytes in 3.274 s (TRUNCATE reports no frame counters)
+2026-12-17T01:44:22Z PocketDb: WAL checkpoint (cap) completed: wal 539069072 -> 0 bytes in 3.091 s (TRUNCATE reports no frame counters)
+2026-12-17T01:44:59Z PocketDb: WAL checkpoint (cap) completed: wal 536926672 -> 0 bytes in 4.602 s (TRUNCATE reports no frame counters)
+2026-12-17T01:45:35Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 2.163 s (TRUNCATE reports no frame counters)
+2026-12-17T01:45:53Z E4 hand-off: direct=135503 cache=234496 reread=1 | scoresCache: hits=269998 misses=0 | handoffSize=253
+2026-12-17T01:46:08Z PocketDb: WAL checkpoint (cap) completed: wal 538389272 -> 0 bytes in 2.379 s (TRUNCATE reports no frame counters)
+2026-12-17T01:47:09Z PocketDb: WAL checkpoint (cap) completed: wal 537730072 -> 0 bytes in 2.843 s (TRUNCATE reports no frame counters)
+2026-12-17T01:47:47Z PocketDb: WAL checkpoint (cap) completed: wal 537474632 -> 0 bytes in 2.568 s (TRUNCATE reports no frame counters)
+2026-12-17T01:48:22Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 2.075 s (TRUNCATE reports no frame counters)
+2026-12-17T01:49:11Z PocketDb: WAL checkpoint (cap) completed: wal 537074992 -> 0 bytes in 5.772 s (TRUNCATE reports no frame counters)
+2026-12-17T01:49:54Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 3.025 s (TRUNCATE reports no frame counters)
+2026-12-17T01:50:23Z E4 hand-off: direct=135926 cache=239073 reread=1 | scoresCache: hits=274998 misses=0 | handoffSize=7
+2026-12-17T01:50:58Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 20.879 s (TRUNCATE reports no frame counters)
+2026-12-17T01:51:41Z PocketDb: WAL checkpoint (cap) completed: wal 537140912 -> 0 bytes in 3.360 s (TRUNCATE reports no frame counters)
+2026-12-17T01:52:39Z PocketDb: WAL checkpoint (cap) completed: wal 536901952 -> 0 bytes in 3.060 s (TRUNCATE reports no frame counters)
+2026-12-17T01:53:22Z PocketDb: WAL checkpoint (cap) completed: wal 537194472 -> 0 bytes in 2.242 s (TRUNCATE reports no frame counters)
+2026-12-17T01:54:07Z PocketDb: WAL checkpoint (cap) completed: wal 538484032 -> 0 bytes in 2.201 s (TRUNCATE reports no frame counters)
+2026-12-17T01:54:48Z PocketDb: WAL checkpoint (cap) completed: wal 538694152 -> 0 bytes in 2.870 s (TRUNCATE reports no frame counters)
+2026-12-17T01:55:33Z PocketDb: WAL checkpoint (cap) completed: wal 537470512 -> 0 bytes in 1.954 s (TRUNCATE reports no frame counters)
+2026-12-17T01:55:34Z E4 hand-off: direct=136274 cache=243725 reread=1 | scoresCache: hits=279998 misses=0 | handoffSize=11
+2026-12-17T01:55:34Z PrevBlock cache at height 380000: 280000 hits, 0 misses
+2026-12-17T01:56:24Z PocketDb: WAL checkpoint (cap) completed: wal 536951392 -> 0 bytes in 3.039 s (TRUNCATE reports no frame counters)
+2026-12-17T01:57:03Z PocketDb: WAL checkpoint (cap) completed: wal 537157392 -> 0 bytes in 3.908 s (TRUNCATE reports no frame counters)
+2026-12-17T01:57:54Z PocketDb: WAL checkpoint (cap) completed: wal 537243912 -> 0 bytes in 2.083 s (TRUNCATE reports no frame counters)
+2026-12-17T01:58:35Z PocketDb: WAL checkpoint (cap) completed: wal 537952552 -> 0 bytes in 2.019 s (TRUNCATE reports no frame counters)
+2026-12-17T01:59:21Z PocketDb: WAL checkpoint (cap) completed: wal 537215072 -> 0 bytes in 3.798 s (TRUNCATE reports no frame counters)
+2026-12-17T02:00:07Z PocketDb: WAL checkpoint (cap) completed: wal 537680632 -> 0 bytes in 1.930 s (TRUNCATE reports no frame counters)
+2026-12-17T02:00:09Z E4 hand-off: direct=136598 cache=248401 reread=1 | scoresCache: hits=284998 misses=0 | handoffSize=10
+2026-12-17T02:00:53Z PocketDb: WAL checkpoint (cap) completed: wal 538063792 -> 0 bytes in 2.142 s (TRUNCATE reports no frame counters)
+2026-12-17T02:01:44Z PocketDb: WAL checkpoint (cap) completed: wal 538212112 -> 0 bytes in 1.813 s (TRUNCATE reports no frame counters)
+2026-12-17T02:02:26Z PocketDb: WAL checkpoint (cap) completed: wal 539266832 -> 0 bytes in 2.063 s (TRUNCATE reports no frame counters)
+2026-12-17T02:03:15Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 3.391 s (TRUNCATE reports no frame counters)
+2026-12-17T02:04:02Z PocketDb: WAL checkpoint (cap) completed: wal 538471672 -> 0 bytes in 2.048 s (TRUNCATE reports no frame counters)
+2026-12-17T02:04:47Z PocketDb: WAL checkpoint (cap) completed: wal 538813632 -> 0 bytes in 2.051 s (TRUNCATE reports no frame counters)
+2026-12-17T02:04:54Z E4 hand-off: direct=136993 cache=253006 reread=1 | scoresCache: hits=289998 misses=0 | handoffSize=6
+2026-12-17T02:05:38Z PocketDb: WAL checkpoint (cap) completed: wal 537318072 -> 0 bytes in 2.466 s (TRUNCATE reports no frame counters)
+2026-12-17T02:06:25Z PocketDb: WAL checkpoint (cap) completed: wal 537132672 -> 0 bytes in 3.020 s (TRUNCATE reports no frame counters)
+2026-12-17T02:07:09Z PocketDb: WAL checkpoint (cap) completed: wal 539843632 -> 0 bytes in 3.035 s (TRUNCATE reports no frame counters)
+2026-12-17T02:07:50Z PocketDb: WAL checkpoint (cap) completed: wal 537631192 -> 0 bytes in 2.210 s (TRUNCATE reports no frame counters)
+2026-12-17T02:08:38Z PocketDb: WAL checkpoint (cap) completed: wal 537779512 -> 0 bytes in 1.955 s (TRUNCATE reports no frame counters)
+2026-12-17T02:09:19Z PocketDb: WAL checkpoint (cap) completed: wal 537157392 -> 0 bytes in 2.104 s (TRUNCATE reports no frame counters)
+2026-12-17T02:09:23Z E4 hand-off: direct=137261 cache=257738 reread=1 | scoresCache: hits=294998 misses=0 | handoffSize=19
+2026-12-17T02:10:14Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 17.299 s (TRUNCATE reports no frame counters)
+2026-12-17T02:10:57Z PocketDb: WAL checkpoint (cap) completed: wal 537388112 -> 0 bytes in 2.152 s (TRUNCATE reports no frame counters)
+2026-12-17T02:11:52Z PocketDb: WAL checkpoint (cap) completed: wal 537219192 -> 0 bytes in 16.338 s (TRUNCATE reports no frame counters)
+2026-12-17T02:12:33Z PocketDb: WAL checkpoint (cap) completed: wal 537182112 -> 0 bytes in 2.351 s (TRUNCATE reports no frame counters)
+2026-12-17T02:13:18Z PocketDb: WAL checkpoint (cap) completed: wal 537079112 -> 0 bytes in 7.294 s (TRUNCATE reports no frame counters)
+2026-12-17T02:13:43Z E4 hand-off: direct=137638 cache=262361 reread=1 | scoresCache: hits=299998 misses=0 | handoffSize=3
+2026-12-17T02:13:43Z PrevBlock cache at height 400000: 300000 hits, 0 misses
+2026-12-17T02:14:00Z PocketDb: WAL checkpoint (cap) completed: wal 537783632 -> 0 bytes in 2.308 s (TRUNCATE reports no frame counters)
+2026-12-17T02:14:52Z PocketDb: WAL checkpoint (cap) completed: wal 538339832 -> 0 bytes in 3.133 s (TRUNCATE reports no frame counters)
+2026-12-17T02:15:36Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 2.685 s (TRUNCATE reports no frame counters)
+2026-12-17T02:16:18Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 3.032 s (TRUNCATE reports no frame counters)
+2026-12-17T02:17:04Z PocketDb: WAL checkpoint (cap) completed: wal 537223312 -> 0 bytes in 1.851 s (TRUNCATE reports no frame counters)
+2026-12-17T02:17:43Z PocketDb: WAL checkpoint (cap) completed: wal 537136792 -> 0 bytes in 3.252 s (TRUNCATE reports no frame counters)
+2026-12-17T02:17:48Z E4 hand-off: direct=138079 cache=266920 reread=1 | scoresCache: hits=304998 misses=0 | handoffSize=12
+2026-12-17T02:18:19Z PocketDb: WAL checkpoint (cap) completed: wal 537066752 -> 0 bytes in 2.192 s (TRUNCATE reports no frame counters)
+2026-12-17T02:19:07Z PocketDb: WAL checkpoint (cap) completed: wal 536897832 -> 0 bytes in 1.812 s (TRUNCATE reports no frame counters)
+2026-12-17T02:19:50Z PocketDb: WAL checkpoint (cap) completed: wal 538673552 -> 0 bytes in 2.120 s (TRUNCATE reports no frame counters)
+2026-12-17T02:20:27Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 2.201 s (TRUNCATE reports no frame counters)
+2026-12-17T02:20:37Z Peer=22 is stalling block download, disconnecting
+2026-12-17T02:20:38Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157416, peer=30 (block-relay)
+2026-12-17T02:21:07Z PocketDb: WAL checkpoint (cap) completed: wal 539015512 -> 0 bytes in 2.127 s (TRUNCATE reports no frame counters)
+2026-12-17T02:21:17Z E4 hand-off: direct=138322 cache=271677 reread=1 | scoresCache: hits=309998 misses=0 | handoffSize=5
+2026-12-17T02:21:49Z PocketDb: WAL checkpoint (cap) completed: wal 537668272 -> 0 bytes in 2.983 s (TRUNCATE reports no frame counters)
+2026-12-17T02:22:41Z PocketDb: WAL checkpoint (cap) completed: wal 537083232 -> 0 bytes in 2.170 s (TRUNCATE reports no frame counters)
+2026-12-17T02:23:27Z PocketDb: WAL checkpoint (cap) completed: wal 537503472 -> 0 bytes in 1.918 s (TRUNCATE reports no frame counters)
+2026-12-17T02:24:05Z PocketDb: WAL checkpoint (cap) completed: wal 536910192 -> 0 bytes in 1.987 s (TRUNCATE reports no frame counters)
+2026-12-17T02:24:46Z PocketDb: WAL checkpoint (cap) completed: wal 539468712 -> 0 bytes in 2.232 s (TRUNCATE reports no frame counters)
+2026-12-17T02:24:57Z E4 hand-off: direct=138741 cache=276258 reread=1 | scoresCache: hits=314998 misses=0 | handoffSize=9
+2026-12-17T02:25:04Z PocketDb: WAL checkpoint (cap) completed: wal 537285112 -> 0 bytes in 3.092 s (TRUNCATE reports no frame counters)
+2026-12-17T02:25:20Z PocketDb: WAL checkpoint (cap) completed: wal 537416952 -> 0 bytes in 2.857 s (TRUNCATE reports no frame counters)
+2026-12-17T02:25:47Z PocketDb: WAL checkpoint (cap) completed: wal 538768312 -> 0 bytes in 16.666 s (TRUNCATE reports no frame counters)
+2026-12-17T02:25:50Z Leaving block file 3: CBlockFileInfo(blocks=70858, size=134216752, heights=346769...417657, time=2019-10-10...2019-11-28)
+2026-12-17T02:25:57Z PocketDb: WAL checkpoint (cap) completed: wal 536885472 -> 0 bytes in 2.445 s (TRUNCATE reports no frame counters)
+2026-12-17T02:26:09Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.653 s (TRUNCATE reports no frame counters)
+2026-12-17T02:26:13Z E4 hand-off: direct=139674 cache=280325 reread=1 | scoresCache: hits=319998 misses=0 | handoffSize=4
+2026-12-17T02:26:13Z PrevBlock cache at height 420000: 320000 hits, 0 misses
+2026-12-17T02:26:20Z PocketDb: WAL checkpoint (cap) completed: wal 538125592 -> 0 bytes in 3.491 s (TRUNCATE reports no frame counters)
+2026-12-17T02:26:31Z PocketDb: WAL checkpoint (cap) completed: wal 538813632 -> 0 bytes in 2.932 s (TRUNCATE reports no frame counters)
+2026-12-17T02:26:45Z PocketDb: WAL checkpoint (cap) completed: wal 537248032 -> 0 bytes in 3.181 s (TRUNCATE reports no frame counters)
+2026-12-17T02:26:56Z PocketDb: WAL checkpoint (cap) completed: wal 537482872 -> 0 bytes in 2.522 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:06Z PocketDb: WAL checkpoint (cap) completed: wal 537017312 -> 0 bytes in 2.430 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:09Z E4 hand-off: direct=141091 cache=283908 reread=1 | scoresCache: hits=324998 misses=0 | handoffSize=5
+2026-12-17T02:27:15Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 2.371 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:25Z PocketDb: WAL checkpoint (cap) completed: wal 537021432 -> 0 bytes in 2.181 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:36Z PocketDb: WAL checkpoint (cap) completed: wal 537066752 -> 0 bytes in 2.295 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:46Z PocketDb: WAL checkpoint (cap) completed: wal 538516992 -> 0 bytes in 2.195 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:55Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 2.428 s (TRUNCATE reports no frame counters)
+2026-12-17T02:27:56Z E4 hand-off: direct=142010 cache=287989 reread=1 | scoresCache: hits=329998 misses=0 | handoffSize=8
+2026-12-17T02:28:05Z PocketDb: WAL checkpoint (cap) completed: wal 537775392 -> 0 bytes in 2.367 s (TRUNCATE reports no frame counters)
+2026-12-17T02:28:17Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 3.106 s (TRUNCATE reports no frame counters)
+2026-12-17T02:28:30Z PocketDb: WAL checkpoint (cap) completed: wal 536926672 -> 0 bytes in 2.100 s (TRUNCATE reports no frame counters)
+2026-12-17T02:28:52Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 14.923 s (TRUNCATE reports no frame counters)
+2026-12-17T02:29:03Z PocketDb: WAL checkpoint (cap) completed: wal 537095592 -> 0 bytes in 3.312 s (TRUNCATE reports no frame counters)
+2026-12-17T02:29:05Z E4 hand-off: direct=143097 cache=291902 reread=1 | scoresCache: hits=334998 misses=0 | handoffSize=14
+2026-12-17T02:29:13Z PocketDb: WAL checkpoint (cap) completed: wal 537309832 -> 0 bytes in 2.287 s (TRUNCATE reports no frame counters)
+2026-12-17T02:29:24Z PocketDb: WAL checkpoint (cap) completed: wal 537173872 -> 0 bytes in 2.143 s (TRUNCATE reports no frame counters)
+2026-12-17T02:29:37Z PocketDb: WAL checkpoint (cap) completed: wal 537894872 -> 0 bytes in 3.938 s (TRUNCATE reports no frame counters)
+2026-12-17T02:29:52Z PocketDb: WAL checkpoint (cap) completed: wal 537449912 -> 0 bytes in 6.483 s (TRUNCATE reports no frame counters)
+2026-12-17T02:30:01Z E4 hand-off: direct=144700 cache=295299 reread=1 | scoresCache: hits=339998 misses=0 | handoffSize=5
+2026-12-17T02:30:01Z PrevBlock cache at height 440000: 340000 hits, 0 misses
+2026-12-17T02:30:16Z PocketDb: WAL checkpoint (cap) completed: wal 537165632 -> 0 bytes in 15.406 s (TRUNCATE reports no frame counters)
+2026-12-17T02:30:27Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 3.397 s (TRUNCATE reports no frame counters)
+2026-12-17T02:30:37Z PocketDb: WAL checkpoint (cap) completed: wal 537305712 -> 0 bytes in 2.449 s (TRUNCATE reports no frame counters)
+2026-12-17T02:30:50Z PocketDb: WAL checkpoint (cap) completed: wal 676722392 -> 0 bytes in 2.823 s (TRUNCATE reports no frame counters)
+2026-12-17T02:31:01Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 2.998 s (TRUNCATE reports no frame counters)
+2026-12-17T02:31:06Z E4 hand-off: direct=145624 cache=299375 reread=1 | scoresCache: hits=344998 misses=0 | handoffSize=4
+2026-12-17T02:31:12Z PocketDb: WAL checkpoint (cap) completed: wal 538879552 -> 0 bytes in 2.423 s (TRUNCATE reports no frame counters)
+2026-12-17T02:31:34Z PocketDb: WAL checkpoint (cap) completed: wal 537351032 -> 0 bytes in 14.488 s (TRUNCATE reports no frame counters)
+2026-12-17T02:31:45Z PocketDb: WAL checkpoint (cap) completed: wal 537454032 -> 0 bytes in 2.704 s (TRUNCATE reports no frame counters)
+2026-12-17T02:31:57Z PocketDb: WAL checkpoint (cap) completed: wal 537004952 -> 0 bytes in 4.074 s (TRUNCATE reports no frame counters)
+2026-12-17T02:32:13Z PocketDb: WAL checkpoint (cap) completed: wal 537252152 -> 0 bytes in 3.074 s (TRUNCATE reports no frame counters)
+2026-12-17T02:32:16Z E4 hand-off: direct=146662 cache=303337 reread=1 | scoresCache: hits=349998 misses=0 | handoffSize=6
+2026-12-17T02:32:23Z PocketDb: WAL checkpoint (cap) completed: wal 537437552 -> 0 bytes in 2.620 s (TRUNCATE reports no frame counters)
+2026-12-17T02:32:33Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 2.444 s (TRUNCATE reports no frame counters)
+2026-12-17T02:32:43Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 2.855 s (TRUNCATE reports no frame counters)
+2026-12-17T02:32:53Z PocketDb: WAL checkpoint (cap) completed: wal 537746552 -> 0 bytes in 2.283 s (TRUNCATE reports no frame counters)
+2026-12-17T02:33:04Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 3.045 s (TRUNCATE reports no frame counters)
+2026-12-17T02:33:05Z E4 hand-off: direct=147984 cache=307015 reread=1 | scoresCache: hits=354998 misses=0 | handoffSize=0
+2026-12-17T02:33:13Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 2.133 s (TRUNCATE reports no frame counters)
+2026-12-17T02:33:22Z PocketDb: WAL checkpoint (cap) completed: wal 537198592 -> 0 bytes in 1.902 s (TRUNCATE reports no frame counters)
+2026-12-17T02:33:51Z PocketDb: WAL checkpoint (cap) completed: wal 537322192 -> 0 bytes in 20.325 s (TRUNCATE reports no frame counters)
+2026-12-17T02:34:03Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 3.122 s (TRUNCATE reports no frame counters)
+2026-12-17T02:34:03Z E4 hand-off: direct=150255 cache=309744 reread=1 | scoresCache: hits=359998 misses=0 | handoffSize=6
+2026-12-17T02:34:03Z PrevBlock cache at height 460000: 360000 hits, 0 misses
+2026-12-17T02:34:25Z PocketDb: WAL checkpoint (cap) completed: wal 537272752 -> 0 bytes in 15.459 s (TRUNCATE reports no frame counters)
+2026-12-17T02:34:43Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 11.548 s (TRUNCATE reports no frame counters)
+2026-12-17T02:34:52Z PocketDb: WAL checkpoint (cap) completed: wal 538834232 -> 0 bytes in 2.210 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:02Z PocketDb: WAL checkpoint (cap) completed: wal 536996712 -> 0 bytes in 3.370 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:06Z E4 hand-off: direct=152479 cache=312520 reread=1 | scoresCache: hits=364998 misses=0 | handoffSize=3
+2026-12-17T02:35:12Z PocketDb: WAL checkpoint (cap) completed: wal 537589992 -> 0 bytes in 2.091 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:21Z PocketDb: WAL checkpoint (cap) completed: wal 537734192 -> 0 bytes in 2.576 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:33Z PocketDb: WAL checkpoint (cap) completed: wal 537054392 -> 0 bytes in 2.921 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:44Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 3.168 s (TRUNCATE reports no frame counters)
+2026-12-17T02:35:50Z E4 hand-off: direct=153557 cache=316442 reread=1 | scoresCache: hits=369998 misses=0 | handoffSize=5
+2026-12-17T02:35:53Z PocketDb: WAL checkpoint (cap) completed: wal 539518152 -> 0 bytes in 2.476 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:03Z PocketDb: WAL checkpoint (cap) completed: wal 537524072 -> 0 bytes in 2.821 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:13Z PocketDb: WAL checkpoint (cap) completed: wal 537874272 -> 0 bytes in 3.370 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:23Z PocketDb: WAL checkpoint (cap) completed: wal 537725952 -> 0 bytes in 2.190 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:33Z PocketDb: WAL checkpoint (cap) completed: wal 537112072 -> 0 bytes in 2.693 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:34Z E4 hand-off: direct=154932 cache=320067 reread=1 | scoresCache: hits=374998 misses=0 | handoffSize=0
+2026-12-17T02:36:42Z PocketDb: WAL checkpoint (cap) completed: wal 539785952 -> 0 bytes in 2.540 s (TRUNCATE reports no frame counters)
+2026-12-17T02:36:55Z PocketDb: WAL checkpoint (cap) completed: wal 537701232 -> 0 bytes in 3.385 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:07Z PocketDb: WAL checkpoint (cap) completed: wal 537116192 -> 0 bytes in 3.131 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:14Z E4 hand-off: direct=157179 cache=322820 reread=1 | scoresCache: hits=379998 misses=0 | handoffSize=0
+2026-12-17T02:37:14Z PrevBlock cache at height 480000: 380000 hits, 0 misses
+2026-12-17T02:37:17Z PocketDb: WAL checkpoint (cap) completed: wal 536959632 -> 0 bytes in 2.852 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:27Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.329 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:37Z PocketDb: WAL checkpoint (cap) completed: wal 537890752 -> 0 bytes in 2.977 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:47Z PocketDb: WAL checkpoint (cap) completed: wal 537425192 -> 0 bytes in 2.540 s (TRUNCATE reports no frame counters)
+2026-12-17T02:37:59Z PocketDb: WAL checkpoint (cap) completed: wal 536901952 -> 0 bytes in 4.640 s (TRUNCATE reports no frame counters)
+2026-12-17T02:38:01Z E4 hand-off: direct=159806 cache=325193 reread=1 | scoresCache: hits=384998 misses=0 | handoffSize=0
+2026-12-17T02:38:10Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 2.945 s (TRUNCATE reports no frame counters)
+2026-12-17T02:38:21Z PocketDb: WAL checkpoint (cap) completed: wal 537383992 -> 0 bytes in 4.313 s (TRUNCATE reports no frame counters)
+2026-12-17T02:38:50Z PocketDb: WAL checkpoint (cap) completed: wal 536967872 -> 0 bytes in 20.633 s (TRUNCATE reports no frame counters)
+2026-12-17T02:39:20Z PocketDb: WAL checkpoint (cap) completed: wal 538142072 -> 0 bytes in 22.652 s (TRUNCATE reports no frame counters)
+2026-12-17T02:39:21Z E4 hand-off: direct=162033 cache=327966 reread=1 | scoresCache: hits=389998 misses=0 | handoffSize=10
+2026-12-17T02:39:29Z PocketDb: WAL checkpoint (cap) completed: wal 537482872 -> 0 bytes in 2.882 s (TRUNCATE reports no frame counters)
+2026-12-17T02:39:39Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 3.545 s (TRUNCATE reports no frame counters)
+2026-12-17T02:40:07Z PocketDb: WAL checkpoint (cap) completed: wal 537882512 -> 0 bytes in 20.718 s (TRUNCATE reports no frame counters)
+2026-12-17T02:40:16Z PocketDb: WAL checkpoint (cap) completed: wal 537491112 -> 0 bytes in 3.612 s (TRUNCATE reports no frame counters)
+2026-12-17T02:40:18Z E4 hand-off: direct=163871 cache=331128 reread=1 | scoresCache: hits=394998 misses=0 | handoffSize=8
+2026-12-17T02:40:27Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.852 s (TRUNCATE reports no frame counters)
+2026-12-17T02:40:37Z PocketDb: WAL checkpoint (cap) completed: wal 537186232 -> 0 bytes in 2.781 s (TRUNCATE reports no frame counters)
+2026-12-17T02:40:48Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 3.171 s (TRUNCATE reports no frame counters)
+2026-12-17T02:41:17Z PocketDb: WAL checkpoint (cap) completed: wal 538504632 -> 0 bytes in 22.442 s (TRUNCATE reports no frame counters)
+2026-12-17T02:41:18Z E4 hand-off: direct=165524 cache=334475 reread=1 | scoresCache: hits=399998 misses=0 | handoffSize=14
+2026-12-17T02:41:18Z PrevBlock cache at height 500000: 400000 hits, 0 misses
+2026-12-17T02:41:29Z PocketDb: WAL checkpoint (cap) completed: wal 538109112 -> 0 bytes in 3.899 s (TRUNCATE reports no frame counters)
+2026-12-17T02:41:46Z PocketDb: WAL checkpoint (cap) completed: wal 537334552 -> 0 bytes in 6.299 s (TRUNCATE reports no frame counters)
+2026-12-17T02:41:57Z PocketDb: WAL checkpoint (cap) completed: wal 537099712 -> 0 bytes in 3.325 s (TRUNCATE reports no frame counters)
+2026-12-17T02:42:04Z E4 hand-off: direct=167314 cache=337685 reread=1 | scoresCache: hits=404998 misses=0 | handoffSize=0
+2026-12-17T02:42:09Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 3.654 s (TRUNCATE reports no frame counters)
+2026-12-17T02:42:21Z PocketDb: WAL checkpoint (cap) completed: wal 537087352 -> 0 bytes in 5.429 s (TRUNCATE reports no frame counters)
+2026-12-17T02:42:30Z PocketDb: WAL checkpoint (cap) completed: wal 537845432 -> 0 bytes in 2.873 s (TRUNCATE reports no frame counters)
+2026-12-17T02:42:41Z PocketDb: WAL checkpoint (cap) completed: wal 538813632 -> 0 bytes in 3.406 s (TRUNCATE reports no frame counters)
+2026-12-17T02:42:46Z E4 hand-off: direct=169440 cache=340559 reread=1 | scoresCache: hits=409998 misses=0 | handoffSize=331
+2026-12-17T02:42:51Z PocketDb: WAL checkpoint (cap) completed: wal 537099712 -> 0 bytes in 3.133 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:02Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 2.964 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:15Z PocketDb: WAL checkpoint (cap) completed: wal 537870152 -> 0 bytes in 4.610 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:23Z Leaving block file 4: CBlockFileInfo(blocks=96901, size=134215701, heights=417597...514533, time=2019-11-28...2020-02-04)
+2026-12-17T02:43:26Z PocketDb: WAL checkpoint (cap) completed: wal 538533472 -> 0 bytes in 2.733 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:29Z E4 hand-off: direct=170166 cache=344833 reread=1 | scoresCache: hits=414998 misses=0 | handoffSize=0
+2026-12-17T02:43:36Z PocketDb: WAL checkpoint (cap) completed: wal 552871072 -> 0 bytes in 2.519 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:46Z PocketDb: WAL checkpoint (cap) completed: wal 537054392 -> 0 bytes in 2.708 s (TRUNCATE reports no frame counters)
+2026-12-17T02:43:55Z PocketDb: WAL checkpoint (cap) completed: wal 537165632 -> 0 bytes in 2.727 s (TRUNCATE reports no frame counters)
+2026-12-17T02:44:02Z E4 hand-off: direct=171377 cache=348622 reread=1 | scoresCache: hits=419998 misses=0 | handoffSize=0
+2026-12-17T02:44:02Z PrevBlock cache at height 520000: 420000 hits, 0 misses
+2026-12-17T02:44:04Z PocketDb: WAL checkpoint (cap) completed: wal 537153272 -> 0 bytes in 2.496 s (TRUNCATE reports no frame counters)
+2026-12-17T02:44:28Z PocketDb: WAL checkpoint (cap) completed: wal 537552912 -> 0 bytes in 16.561 s (TRUNCATE reports no frame counters)
+2026-12-17T02:44:37Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.702 s (TRUNCATE reports no frame counters)
+2026-12-17T02:45:07Z PocketDb: WAL checkpoint (cap) completed: wal 537367512 -> 0 bytes in 23.658 s (TRUNCATE reports no frame counters)
+2026-12-17T02:45:10Z E4 hand-off: direct=173864 cache=351135 reread=1 | scoresCache: hits=424998 misses=0 | handoffSize=0
+2026-12-17T02:45:36Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 20.455 s (TRUNCATE reports no frame counters)
+2026-12-17T02:45:47Z PocketDb: WAL checkpoint (cap) completed: wal 537383992 -> 0 bytes in 4.314 s (TRUNCATE reports no frame counters)
+2026-12-17T02:45:59Z PocketDb: WAL checkpoint (cap) completed: wal 537046152 -> 0 bytes in 3.724 s (TRUNCATE reports no frame counters)
+2026-12-17T02:46:03Z E4 hand-off: direct=175239 cache=354760 reread=1 | scoresCache: hits=429998 misses=0 | handoffSize=0
+2026-12-17T02:46:08Z PocketDb: WAL checkpoint (cap) completed: wal 537194472 -> 0 bytes in 3.258 s (TRUNCATE reports no frame counters)
+2026-12-17T02:46:17Z PocketDb: WAL checkpoint (cap) completed: wal 537058512 -> 0 bytes in 2.830 s (TRUNCATE reports no frame counters)
+2026-12-17T02:46:27Z PocketDb: WAL checkpoint (cap) completed: wal 537676512 -> 0 bytes in 3.027 s (TRUNCATE reports no frame counters)
+2026-12-17T02:46:41Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 3.743 s (TRUNCATE reports no frame counters)
+2026-12-17T02:46:45Z E4 hand-off: direct=177591 cache=357408 reread=1 | scoresCache: hits=434998 misses=0 | handoffSize=5
+2026-12-17T02:46:54Z PocketDb: WAL checkpoint (cap) completed: wal 537025552 -> 0 bytes in 3.241 s (TRUNCATE reports no frame counters)
+2026-12-17T02:47:05Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 4.183 s (TRUNCATE reports no frame counters)
+2026-12-17T02:47:16Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 3.395 s (TRUNCATE reports no frame counters)
+2026-12-17T02:47:22Z E4 hand-off: direct=179455 cache=360544 reread=1 | scoresCache: hits=439998 misses=0 | handoffSize=0
+2026-12-17T02:47:22Z PrevBlock cache at height 540000: 440000 hits, 0 misses
+2026-12-17T02:47:29Z PocketDb: WAL checkpoint (cap) completed: wal 537004952 -> 0 bytes in 5.307 s (TRUNCATE reports no frame counters)
+2026-12-17T02:47:44Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 4.909 s (TRUNCATE reports no frame counters)
+2026-12-17T02:47:57Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 3.741 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:12Z PocketDb: WAL checkpoint (cap) completed: wal 537330432 -> 0 bytes in 2.855 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:16Z E4 hand-off: direct=180794 cache=364205 reread=1 | scoresCache: hits=444998 misses=0 | handoffSize=284
+2026-12-17T02:48:23Z PocketDb: WAL checkpoint (cap) completed: wal 537342792 -> 0 bytes in 3.152 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:35Z PocketDb: WAL checkpoint (cap) completed: wal 537198592 -> 0 bytes in 4.033 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:46Z PocketDb: WAL checkpoint (cap) completed: wal 537182112 -> 0 bytes in 3.990 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:57Z PocketDb: WAL checkpoint (cap) completed: wal 537519952 -> 0 bytes in 3.541 s (TRUNCATE reports no frame counters)
+2026-12-17T02:48:59Z E4 hand-off: direct=182969 cache=367030 reread=1 | scoresCache: hits=449998 misses=0 | handoffSize=9
+2026-12-17T02:49:25Z PocketDb: WAL checkpoint (cap) completed: wal 537112072 -> 0 bytes in 20.139 s (TRUNCATE reports no frame counters)
+2026-12-17T02:49:36Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 4.344 s (TRUNCATE reports no frame counters)
+2026-12-17T02:50:07Z PocketDb: WAL checkpoint (cap) completed: wal 537491112 -> 0 bytes in 22.758 s (TRUNCATE reports no frame counters)
+2026-12-17T02:50:14Z E4 hand-off: direct=185262 cache=369737 reread=1 | scoresCache: hits=454998 misses=0 | handoffSize=0
+2026-12-17T02:50:37Z PocketDb: WAL checkpoint (cap) completed: wal 537033792 -> 0 bytes in 22.507 s (TRUNCATE reports no frame counters)
+2026-12-17T02:50:48Z PocketDb: WAL checkpoint (cap) completed: wal 537252152 -> 0 bytes in 2.384 s (TRUNCATE reports no frame counters)
+2026-12-17T02:50:57Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.117 s (TRUNCATE reports no frame counters)
+2026-12-17T02:51:09Z PocketDb: WAL checkpoint (cap) completed: wal 538257432 -> 0 bytes in 3.354 s (TRUNCATE reports no frame counters)
+2026-12-17T02:51:14Z E4 hand-off: direct=187167 cache=372832 reread=1 | scoresCache: hits=459998 misses=0 | handoffSize=0
+2026-12-17T02:51:14Z PrevBlock cache at height 560000: 460000 hits, 0 misses
+2026-12-17T02:51:19Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.890 s (TRUNCATE reports no frame counters)
+2026-12-17T02:51:28Z PocketDb: WAL checkpoint (cap) completed: wal 537050272 -> 0 bytes in 2.654 s (TRUNCATE reports no frame counters)
+2026-12-17T02:51:49Z PocketDb: WAL checkpoint (cap) completed: wal 536967872 -> 0 bytes in 14.171 s (TRUNCATE reports no frame counters)
+2026-12-17T02:51:59Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 2.756 s (TRUNCATE reports no frame counters)
+2026-12-17T02:52:03Z E4 hand-off: direct=189241 cache=375758 reread=1 | scoresCache: hits=464998 misses=0 | handoffSize=0
+2026-12-17T02:52:12Z PocketDb: WAL checkpoint (cap) completed: wal 537260392 -> 0 bytes in 4.428 s (TRUNCATE reports no frame counters)
+2026-12-17T02:52:26Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 3.159 s (TRUNCATE reports no frame counters)
+2026-12-17T02:52:36Z PocketDb: WAL checkpoint (cap) completed: wal 537289232 -> 0 bytes in 2.694 s (TRUNCATE reports no frame counters)
+2026-12-17T02:52:40Z Peer=30 is stalling block download, disconnecting
+2026-12-17T02:52:43Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157445, peer=31 (block-relay)
+2026-12-17T02:52:47Z PocketDb: WAL checkpoint (cap) completed: wal 537140912 -> 0 bytes in 2.839 s (TRUNCATE reports no frame counters)
+2026-12-17T02:52:47Z E4 hand-off: direct=190611 cache=379388 reread=1 | scoresCache: hits=469998 misses=0 | handoffSize=29
+2026-12-17T02:52:57Z PocketDb: WAL checkpoint (cap) completed: wal 537857792 -> 0 bytes in 3.320 s (TRUNCATE reports no frame counters)
+2026-12-17T02:53:06Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 2.998 s (TRUNCATE reports no frame counters)
+2026-12-17T02:53:17Z PocketDb: WAL checkpoint (cap) completed: wal 536951392 -> 0 bytes in 2.684 s (TRUNCATE reports no frame counters)
+2026-12-17T02:53:19Z E4 hand-off: direct=193159 cache=381840 reread=1 | scoresCache: hits=474998 misses=0 | handoffSize=0
+2026-12-17T02:53:19Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157445, peer=32 (block-relay)
+2026-12-17T02:53:40Z PocketDb: WAL checkpoint (cap) completed: wal 537804232 -> 0 bytes in 16.067 s (TRUNCATE reports no frame counters)
+2026-12-17T02:53:50Z PocketDb: WAL checkpoint (cap) completed: wal 537083232 -> 0 bytes in 2.910 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:00Z PocketDb: WAL checkpoint (cap) completed: wal 537338672 -> 0 bytes in 2.848 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:04Z E4 hand-off: direct=194938 cache=385061 reread=1 | scoresCache: hits=479998 misses=0 | handoffSize=64
+2026-12-17T02:54:04Z PrevBlock cache at height 580000: 480000 hits, 0 misses
+2026-12-17T02:54:09Z PocketDb: WAL checkpoint (cap) completed: wal 538232712 -> 0 bytes in 2.642 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:20Z PocketDb: WAL checkpoint (cap) completed: wal 538805392 -> 0 bytes in 3.443 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:29Z PocketDb: WAL checkpoint (cap) completed: wal 537647672 -> 0 bytes in 2.196 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:40Z PocketDb: WAL checkpoint (cap) completed: wal 536988472 -> 0 bytes in 2.696 s (TRUNCATE reports no frame counters)
+2026-12-17T02:54:41Z E4 hand-off: direct=196486 cache=388513 reread=1 | scoresCache: hits=484998 misses=0 | handoffSize=22
+2026-12-17T02:54:49Z PocketDb: WAL checkpoint (cap) completed: wal 537206832 -> 0 bytes in 2.435 s (TRUNCATE reports no frame counters)
+2026-12-17T02:55:01Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 4.578 s (TRUNCATE reports no frame counters)
+2026-12-17T02:55:15Z PocketDb: WAL checkpoint (cap) completed: wal 537153272 -> 0 bytes in 4.197 s (TRUNCATE reports no frame counters)
+2026-12-17T02:55:19Z E4 hand-off: direct=198401 cache=391598 reread=1 | scoresCache: hits=489998 misses=0 | handoffSize=5
+2026-12-17T02:55:38Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 15.255 s (TRUNCATE reports no frame counters)
+2026-12-17T02:55:47Z PocketDb: WAL checkpoint (cap) completed: wal 537099712 -> 0 bytes in 2.554 s (TRUNCATE reports no frame counters)
+2026-12-17T02:55:57Z PocketDb: WAL checkpoint (cap) completed: wal 537383992 -> 0 bytes in 2.969 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:03Z E4 hand-off: direct=200808 cache=394191 reread=1 | scoresCache: hits=494998 misses=0 | handoffSize=3
+2026-12-17T02:56:06Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 2.371 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:16Z PocketDb: WAL checkpoint (cap) completed: wal 537074992 -> 0 bytes in 2.199 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:25Z PocketDb: WAL checkpoint (cap) completed: wal 536877232 -> 0 bytes in 2.655 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:35Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 2.189 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:36Z E4 hand-off: direct=203321 cache=396678 reread=1 | scoresCache: hits=499998 misses=0 | handoffSize=9
+2026-12-17T02:56:36Z PrevBlock cache at height 600000: 500000 hits, 0 misses
+2026-12-17T02:56:45Z PocketDb: WAL checkpoint (cap) completed: wal 537165632 -> 0 bytes in 2.386 s (TRUNCATE reports no frame counters)
+2026-12-17T02:56:57Z PocketDb: WAL checkpoint (cap) completed: wal 536967872 -> 0 bytes in 5.233 s (TRUNCATE reports no frame counters)
+2026-12-17T02:57:02Z Peer=32 is stalling block download, disconnecting
+2026-12-17T02:57:21Z PocketDb: WAL checkpoint (cap) completed: wal 537647672 -> 0 bytes in 14.876 s (TRUNCATE reports no frame counters)
+2026-12-17T02:57:21Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157447, peer=33 (block-relay)
+2026-12-17T02:57:22Z E4 hand-off: direct=203739 cache=401260 reread=1 | scoresCache: hits=504998 misses=0 | handoffSize=14
+2026-12-17T02:57:30Z PocketDb: WAL checkpoint (cap) completed: wal 536988472 -> 0 bytes in 2.720 s (TRUNCATE reports no frame counters)
+2026-12-17T02:57:39Z PocketDb: WAL checkpoint (cap) completed: wal 537293352 -> 0 bytes in 2.834 s (TRUNCATE reports no frame counters)
+2026-12-17T02:57:52Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 4.826 s (TRUNCATE reports no frame counters)
+2026-12-17T02:57:56Z E4 hand-off: direct=207371 cache=402628 reread=1 | scoresCache: hits=509998 misses=0 | handoffSize=0
+2026-12-17T02:58:01Z PocketDb: WAL checkpoint (cap) completed: wal 537313952 -> 0 bytes in 2.513 s (TRUNCATE reports no frame counters)
+2026-12-17T02:58:24Z PocketDb: WAL checkpoint (cap) completed: wal 536971992 -> 0 bytes in 16.507 s (TRUNCATE reports no frame counters)
+2026-12-17T02:58:35Z PocketDb: WAL checkpoint (cap) completed: wal 537631192 -> 0 bytes in 3.662 s (TRUNCATE reports no frame counters)
+2026-12-17T02:58:48Z PocketDb: WAL checkpoint (cap) completed: wal 537177992 -> 0 bytes in 4.305 s (TRUNCATE reports no frame counters)
+2026-12-17T02:58:49Z E4 hand-off: direct=209214 cache=405785 reread=1 | scoresCache: hits=514998 misses=0 | handoffSize=10
+2026-12-17T02:58:58Z PocketDb: WAL checkpoint (cap) completed: wal 537318072 -> 0 bytes in 2.407 s (TRUNCATE reports no frame counters)
+2026-12-17T02:59:08Z PocketDb: WAL checkpoint (cap) completed: wal 537042032 -> 0 bytes in 2.411 s (TRUNCATE reports no frame counters)
+2026-12-17T02:59:18Z PocketDb: WAL checkpoint (cap) completed: wal 538722992 -> 0 bytes in 2.307 s (TRUNCATE reports no frame counters)
+2026-12-17T02:59:25Z E4 hand-off: direct=212338 cache=407661 reread=1 | scoresCache: hits=519998 misses=0 | handoffSize=6
+2026-12-17T02:59:25Z PrevBlock cache at height 620000: 520000 hits, 0 misses
+2026-12-17T02:59:34Z PocketDb: WAL checkpoint (cap) completed: wal 536901952 -> 0 bytes in 2.245 s (TRUNCATE reports no frame counters)
+2026-12-17T02:59:46Z PocketDb: WAL checkpoint (cap) completed: wal 537079112 -> 0 bytes in 3.574 s (TRUNCATE reports no frame counters)
+2026-12-17T02:59:56Z PocketDb: WAL checkpoint (cap) completed: wal 537351032 -> 0 bytes in 2.132 s (TRUNCATE reports no frame counters)
+2026-12-17T03:00:03Z E4 hand-off: direct=213850 cache=411149 reread=1 | scoresCache: hits=524998 misses=0 | handoffSize=4
+2026-12-17T03:00:06Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 2.973 s (TRUNCATE reports no frame counters)
+2026-12-17T03:00:16Z PocketDb: WAL checkpoint (cap) completed: wal 537408712 -> 0 bytes in 2.475 s (TRUNCATE reports no frame counters)
+2026-12-17T03:00:26Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 2.611 s (TRUNCATE reports no frame counters)
+2026-12-17T03:00:42Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 7.268 s (TRUNCATE reports no frame counters)
+2026-12-17T03:00:45Z E4 hand-off: direct=215495 cache=414504 reread=1 | scoresCache: hits=529998 misses=0 | handoffSize=9
+2026-12-17T03:00:53Z PocketDb: WAL checkpoint (cap) completed: wal 537907232 -> 0 bytes in 2.402 s (TRUNCATE reports no frame counters)
+2026-12-17T03:01:04Z PocketDb: WAL checkpoint (cap) completed: wal 537293352 -> 0 bytes in 2.832 s (TRUNCATE reports no frame counters)
+2026-12-17T03:01:14Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 2.124 s (TRUNCATE reports no frame counters)
+2026-12-17T03:01:19Z E4 hand-off: direct=217757 cache=417242 reread=1 | scoresCache: hits=534998 misses=0 | handoffSize=0
+2026-12-17T03:01:24Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 2.641 s (TRUNCATE reports no frame counters)
+2026-12-17T03:01:34Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 2.227 s (TRUNCATE reports no frame counters)
+2026-12-17T03:01:40Z Leaving block file 5: CBlockFileInfo(blocks=123600, size=134217562, heights=514529...638133, time=2020-02-04...2020-04-30)
+2026-12-17T03:01:45Z PocketDb: WAL checkpoint (cap) completed: wal 537046152 -> 0 bytes in 3.224 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:01Z PocketDb: WAL checkpoint (cap) completed: wal 537528192 -> 0 bytes in 2.114 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:02Z E4 hand-off: direct=219564 cache=420435 reread=1 | scoresCache: hits=539998 misses=0 | handoffSize=0
+2026-12-17T03:02:02Z PrevBlock cache at height 640000: 540000 hits, 0 misses
+2026-12-17T03:02:11Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 2.667 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:21Z PocketDb: WAL checkpoint (cap) completed: wal 537915472 -> 0 bytes in 2.710 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:31Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.561 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:35Z E4 hand-off: direct=221927 cache=423072 reread=1 | scoresCache: hits=544998 misses=0 | handoffSize=1
+2026-12-17T03:02:41Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.725 s (TRUNCATE reports no frame counters)
+2026-12-17T03:02:57Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 7.306 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:10Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 4.931 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:23Z PocketDb: WAL checkpoint (cap) completed: wal 537074992 -> 0 bytes in 3.230 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:24Z E4 hand-off: direct=223362 cache=426637 reread=1 | scoresCache: hits=549998 misses=0 | handoffSize=9
+2026-12-17T03:03:33Z PocketDb: WAL checkpoint (cap) completed: wal 537383992 -> 0 bytes in 3.055 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:44Z PocketDb: WAL checkpoint (cap) completed: wal 537342792 -> 0 bytes in 2.426 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:54Z PocketDb: WAL checkpoint (cap) completed: wal 537289232 -> 0 bytes in 2.835 s (TRUNCATE reports no frame counters)
+2026-12-17T03:03:58Z E4 hand-off: direct=225761 cache=429238 reread=1 | scoresCache: hits=554998 misses=0 | handoffSize=0
+2026-12-17T03:04:06Z PocketDb: WAL checkpoint (cap) completed: wal 537552912 -> 0 bytes in 2.333 s (TRUNCATE reports no frame counters)
+2026-12-17T03:04:26Z PocketDb: WAL checkpoint (cap) completed: wal 537009072 -> 0 bytes in 13.462 s (TRUNCATE reports no frame counters)
+2026-12-17T03:04:51Z PocketDb: WAL checkpoint (cap) completed: wal 537116192 -> 0 bytes in 12.899 s (TRUNCATE reports no frame counters)
+2026-12-17T03:05:02Z PocketDb: WAL checkpoint (cap) completed: wal 538170912 -> 0 bytes in 2.721 s (TRUNCATE reports no frame counters)
+2026-12-17T03:05:03Z E4 hand-off: direct=227530 cache=432469 reread=1 | scoresCache: hits=559998 misses=0 | handoffSize=0
+2026-12-17T03:05:03Z PrevBlock cache at height 660000: 560000 hits, 0 misses
+2026-12-17T03:05:12Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.237 s (TRUNCATE reports no frame counters)
+2026-12-17T03:05:22Z PocketDb: WAL checkpoint (cap) completed: wal 537083232 -> 0 bytes in 2.611 s (TRUNCATE reports no frame counters)
+2026-12-17T03:05:33Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 2.391 s (TRUNCATE reports no frame counters)
+2026-12-17T03:05:40Z E4 hand-off: direct=229384 cache=435615 reread=1 | scoresCache: hits=564998 misses=0 | handoffSize=5
+2026-12-17T03:05:46Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 2.885 s (TRUNCATE reports no frame counters)
+2026-12-17T03:06:08Z PocketDb: WAL checkpoint (cap) completed: wal 537140912 -> 0 bytes in 6.933 s (TRUNCATE reports no frame counters)
+2026-12-17T03:06:19Z PocketDb: WAL checkpoint (cap) completed: wal 537499352 -> 0 bytes in 2.880 s (TRUNCATE reports no frame counters)
+2026-12-17T03:06:32Z PocketDb: WAL checkpoint (cap) completed: wal 537264512 -> 0 bytes in 3.287 s (TRUNCATE reports no frame counters)
+2026-12-17T03:06:36Z E4 hand-off: direct=231256 cache=438743 reread=1 | scoresCache: hits=569998 misses=0 | handoffSize=0
+2026-12-17T03:06:44Z PocketDb: WAL checkpoint (cap) completed: wal 537132672 -> 0 bytes in 2.526 s (TRUNCATE reports no frame counters)
+2026-12-17T03:07:08Z PocketDb: WAL checkpoint (cap) completed: wal 537392232 -> 0 bytes in 13.094 s (TRUNCATE reports no frame counters)
+2026-12-17T03:07:19Z PocketDb: WAL checkpoint (cap) completed: wal 537289232 -> 0 bytes in 2.745 s (TRUNCATE reports no frame counters)
+2026-12-17T03:07:29Z E4 hand-off: direct=233636 cache=441363 reread=1 | scoresCache: hits=574998 misses=0 | handoffSize=0
+2026-12-17T03:07:35Z PocketDb: WAL checkpoint (cap) completed: wal 536955512 -> 0 bytes in 2.778 s (TRUNCATE reports no frame counters)
+2026-12-17T03:07:48Z PocketDb: WAL checkpoint (cap) completed: wal 537692992 -> 0 bytes in 2.159 s (TRUNCATE reports no frame counters)
+2026-12-17T03:07:59Z PocketDb: WAL checkpoint (cap) completed: wal 537215072 -> 0 bytes in 2.280 s (TRUNCATE reports no frame counters)
+2026-12-17T03:08:11Z PocketDb: WAL checkpoint (cap) completed: wal 537120312 -> 0 bytes in 2.606 s (TRUNCATE reports no frame counters)
+2026-12-17T03:08:12Z E4 hand-off: direct=234879 cache=445120 reread=1 | scoresCache: hits=579998 misses=0 | handoffSize=0
+2026-12-17T03:08:12Z PrevBlock cache at height 680000: 580000 hits, 0 misses
+2026-12-17T03:08:35Z PocketDb: WAL checkpoint (cap) completed: wal 537824832 -> 0 bytes in 12.302 s (TRUNCATE reports no frame counters)
+2026-12-17T03:08:46Z PocketDb: WAL checkpoint (cap) completed: wal 536963752 -> 0 bytes in 2.480 s (TRUNCATE reports no frame counters)
+2026-12-17T03:08:59Z PocketDb: WAL checkpoint (cap) completed: wal 536934912 -> 0 bytes in 2.807 s (TRUNCATE reports no frame counters)
+2026-12-17T03:09:08Z E4 hand-off: direct=236263 cache=448736 reread=1 | scoresCache: hits=584998 misses=0 | handoffSize=0
+2026-12-17T03:09:12Z PocketDb: WAL checkpoint (cap) completed: wal 537210952 -> 0 bytes in 2.245 s (TRUNCATE reports no frame counters)
+2026-12-17T03:09:24Z PocketDb: WAL checkpoint (cap) completed: wal 538694152 -> 0 bytes in 2.285 s (TRUNCATE reports no frame counters)
+2026-12-17T03:09:37Z PocketDb: WAL checkpoint (cap) completed: wal 538187392 -> 0 bytes in 2.254 s (TRUNCATE reports no frame counters)
+2026-12-17T03:09:50Z PocketDb: WAL checkpoint (cap) completed: wal 538636472 -> 0 bytes in 2.164 s (TRUNCATE reports no frame counters)
+2026-12-17T03:09:54Z E4 hand-off: direct=237862 cache=452137 reread=1 | scoresCache: hits=589998 misses=0 | handoffSize=0
+2026-12-17T03:10:02Z PocketDb: WAL checkpoint (cap) completed: wal 536976112 -> 0 bytes in 2.067 s (TRUNCATE reports no frame counters)
+2026-12-17T03:10:15Z PocketDb: WAL checkpoint (cap) completed: wal 537680632 -> 0 bytes in 3.038 s (TRUNCATE reports no frame counters)
+2026-12-17T03:10:28Z PocketDb: WAL checkpoint (cap) completed: wal 537355152 -> 0 bytes in 3.849 s (TRUNCATE reports no frame counters)
+2026-12-17T03:10:43Z PocketDb: WAL checkpoint (cap) completed: wal 537070872 -> 0 bytes in 3.823 s (TRUNCATE reports no frame counters)
+2026-12-17T03:10:44Z E4 hand-off: direct=239751 cache=455248 reread=1 | scoresCache: hits=594998 misses=0 | handoffSize=9
+2026-12-17T03:10:57Z PocketDb: WAL checkpoint (cap) completed: wal 537169752 -> 0 bytes in 2.687 s (TRUNCATE reports no frame counters)
+2026-12-17T03:11:09Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 3.270 s (TRUNCATE reports no frame counters)
+2026-12-17T03:11:21Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 3.551 s (TRUNCATE reports no frame counters)
+2026-12-17T03:11:27Z E4 hand-off: direct=241659 cache=458340 reread=1 | scoresCache: hits=599998 misses=0 | handoffSize=0
+2026-12-17T03:11:27Z PrevBlock cache at height 700000: 600000 hits, 0 misses
+2026-12-17T03:11:51Z PocketDb: WAL checkpoint (cap) completed: wal 537136792 -> 0 bytes in 19.111 s (TRUNCATE reports no frame counters)
+2026-12-17T03:12:03Z PocketDb: WAL checkpoint (cap) completed: wal 537235672 -> 0 bytes in 2.622 s (TRUNCATE reports no frame counters)
+2026-12-17T03:12:15Z PocketDb: WAL checkpoint (cap) completed: wal 537132672 -> 0 bytes in 2.982 s (TRUNCATE reports no frame counters)
+2026-12-17T03:12:26Z E4 hand-off: direct=244057 cache=460942 reread=1 | scoresCache: hits=604998 misses=0 | handoffSize=6
+2026-12-17T03:12:29Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 2.795 s (TRUNCATE reports no frame counters)
+2026-12-17T03:12:43Z PocketDb: WAL checkpoint (cap) completed: wal 536980232 -> 0 bytes in 2.711 s (TRUNCATE reports no frame counters)
+2026-12-17T03:12:56Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 3.484 s (TRUNCATE reports no frame counters)
+2026-12-17T03:13:23Z PocketDb: WAL checkpoint (cap) completed: wal 537070872 -> 0 bytes in 14.878 s (TRUNCATE reports no frame counters)
+2026-12-17T03:13:26Z E4 hand-off: direct=246075 cache=463924 reread=1 | scoresCache: hits=609998 misses=0 | handoffSize=5
+2026-12-17T03:13:35Z PocketDb: WAL checkpoint (cap) completed: wal 538170912 -> 0 bytes in 1.961 s (TRUNCATE reports no frame counters)
+2026-12-17T03:13:47Z PocketDb: WAL checkpoint (cap) completed: wal 537194472 -> 0 bytes in 2.709 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:01Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 2.130 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:07Z E4 hand-off: direct=247514 cache=467485 reread=1 | scoresCache: hits=614998 misses=0 | handoffSize=8
+2026-12-17T03:14:13Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 2.790 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:24Z PocketDb: WAL checkpoint (cap) completed: wal 537120312 -> 0 bytes in 2.387 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:35Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 2.212 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:49Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 2.203 s (TRUNCATE reports no frame counters)
+2026-12-17T03:14:51Z E4 hand-off: direct=248752 cache=471247 reread=1 | scoresCache: hits=619998 misses=0 | handoffSize=7
+2026-12-17T03:14:51Z PrevBlock cache at height 720000: 620000 hits, 0 misses
+2026-12-17T03:15:01Z PocketDb: WAL checkpoint (cap) completed: wal 537235672 -> 0 bytes in 2.320 s (TRUNCATE reports no frame counters)
+2026-12-17T03:15:16Z PocketDb: WAL checkpoint (cap) completed: wal 537355152 -> 0 bytes in 2.740 s (TRUNCATE reports no frame counters)
+2026-12-17T03:15:29Z PocketDb: WAL checkpoint (cap) completed: wal 537346912 -> 0 bytes in 1.994 s (TRUNCATE reports no frame counters)
+2026-12-17T03:15:33Z E4 hand-off: direct=250640 cache=474359 reread=1 | scoresCache: hits=624998 misses=0 | handoffSize=35
+2026-12-17T03:15:52Z PocketDb: WAL checkpoint (cap) completed: wal 538030832 -> 0 bytes in 13.923 s (TRUNCATE reports no frame counters)
+2026-12-17T03:16:04Z PocketDb: WAL checkpoint (cap) completed: wal 537441672 -> 0 bytes in 1.947 s (TRUNCATE reports no frame counters)
+2026-12-17T03:16:17Z PocketDb: WAL checkpoint (cap) completed: wal 537894872 -> 0 bytes in 2.229 s (TRUNCATE reports no frame counters)
+2026-12-17T03:16:28Z PocketDb: WAL checkpoint (cap) completed: wal 537363392 -> 0 bytes in 2.239 s (TRUNCATE reports no frame counters)
+2026-12-17T03:16:29Z E4 hand-off: direct=251512 cache=478487 reread=1 | scoresCache: hits=629998 misses=0 | handoffSize=858
+2026-12-17T03:16:43Z PocketDb: WAL checkpoint (cap) completed: wal 536910192 -> 0 bytes in 2.903 s (TRUNCATE reports no frame counters)
+2026-12-17T03:16:56Z PocketDb: WAL checkpoint (cap) completed: wal 537190352 -> 0 bytes in 2.818 s (TRUNCATE reports no frame counters)
+2026-12-17T03:17:06Z E4 hand-off: direct=253176 cache=481823 reread=1 | scoresCache: hits=634998 misses=0 | handoffSize=44
+2026-12-17T03:17:11Z PocketDb: WAL checkpoint (cap) completed: wal 537326312 -> 0 bytes in 2.789 s (TRUNCATE reports no frame counters)
+2026-12-17T03:17:23Z PocketDb: WAL checkpoint (cap) completed: wal 537223312 -> 0 bytes in 1.972 s (TRUNCATE reports no frame counters)
+2026-12-17T03:17:35Z PocketDb: WAL checkpoint (cap) completed: wal 537911352 -> 0 bytes in 2.590 s (TRUNCATE reports no frame counters)
+2026-12-17T03:17:47Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.725 s (TRUNCATE reports no frame counters)
+2026-12-17T03:17:49Z E4 hand-off: direct=255943 cache=484056 reread=1 | scoresCache: hits=639998 misses=0 | handoffSize=0
+2026-12-17T03:17:49Z PrevBlock cache at height 740000: 640000 hits, 0 misses
+2026-12-17T03:17:58Z PocketDb: WAL checkpoint (cap) completed: wal 537367512 -> 0 bytes in 2.117 s (TRUNCATE reports no frame counters)
+2026-12-17T03:18:11Z PocketDb: WAL checkpoint (cap) completed: wal 536943152 -> 0 bytes in 1.964 s (TRUNCATE reports no frame counters)
+2026-12-17T03:18:22Z PocketDb: WAL checkpoint (cap) completed: wal 537004952 -> 0 bytes in 2.125 s (TRUNCATE reports no frame counters)
+2026-12-17T03:18:29Z Peer=26 is stalling block download, disconnecting
+2026-12-17T03:18:31Z E4 hand-off: direct=256598 cache=488401 reread=1 | scoresCache: hits=644998 misses=0 | handoffSize=893
+2026-12-17T03:18:34Z New outbound peer connected: version=/Satoshi:0.22.21/, blocks=4157468, peer=34 (full-relay)
+2026-12-17T03:18:38Z PocketDb: WAL checkpoint (cap) completed: wal 537948432 -> 0 bytes in 2.247 s (TRUNCATE reports no frame counters)
+2026-12-17T03:18:52Z PocketDb: WAL checkpoint (cap) completed: wal 604107392 -> 0 bytes in 2.503 s (TRUNCATE reports no frame counters)
+2026-12-17T03:19:07Z PocketDb: WAL checkpoint (cap) completed: wal 568592992 -> 0 bytes in 3.010 s (TRUNCATE reports no frame counters)
+2026-12-17T03:19:13Z E4 hand-off: direct=256971 cache=493028 reread=1 | scoresCache: hits=649998 misses=0 | handoffSize=5
+2026-12-17T03:19:23Z PocketDb: WAL checkpoint (cap) completed: wal 537190352 -> 0 bytes in 2.763 s (TRUNCATE reports no frame counters)
+2026-12-17T03:19:36Z PocketDb: WAL checkpoint (cap) completed: wal 537136792 -> 0 bytes in 2.298 s (TRUNCATE reports no frame counters)
+2026-12-17T03:19:47Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.385 s (TRUNCATE reports no frame counters)
+2026-12-17T03:19:52Z E4 hand-off: direct=258344 cache=496655 reread=1 | scoresCache: hits=654998 misses=0 | handoffSize=0
+2026-12-17T03:19:59Z PocketDb: WAL checkpoint (cap) completed: wal 537886632 -> 0 bytes in 2.620 s (TRUNCATE reports no frame counters)
+2026-12-17T03:20:12Z PocketDb: WAL checkpoint (cap) completed: wal 537050272 -> 0 bytes in 2.927 s (TRUNCATE reports no frame counters)
+2026-12-17T03:20:36Z PocketDb: WAL checkpoint (cap) completed: wal 546196672 -> 0 bytes in 14.638 s (TRUNCATE reports no frame counters)
+2026-12-17T03:20:43Z E4 hand-off: direct=259701 cache=500298 reread=1 | scoresCache: hits=659998 misses=0 | handoffSize=10
+2026-12-17T03:20:43Z PrevBlock cache at height 760000: 660000 hits, 0 misses
+2026-12-17T03:20:48Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 2.325 s (TRUNCATE reports no frame counters)
+2026-12-17T03:21:05Z PocketDb: WAL checkpoint (cap) completed: wal 537297472 -> 0 bytes in 3.483 s (TRUNCATE reports no frame counters)
+2026-12-17T03:21:07Z Leaving block file 6: CBlockFileInfo(blocks=124236, size=134217720, heights=638132...762369, time=2020-04-30...2020-07-26)
+2026-12-17T03:21:20Z PocketDb: WAL checkpoint (cap) completed: wal 537050272 -> 0 bytes in 2.662 s (TRUNCATE reports no frame counters)
+2026-12-17T03:21:27Z E4 hand-off: direct=261067 cache=503932 reread=1 | scoresCache: hits=664998 misses=0 | handoffSize=1
+2026-12-17T03:21:36Z PocketDb: WAL checkpoint (cap) completed: wal 536996712 -> 0 bytes in 4.151 s (TRUNCATE reports no frame counters)
+2026-12-17T03:21:56Z PocketDb: WAL checkpoint (cap) completed: wal 537923712 -> 0 bytes in 5.501 s (TRUNCATE reports no frame counters)
+2026-12-17T03:22:14Z PocketDb: WAL checkpoint (cap) completed: wal 537037912 -> 0 bytes in 3.690 s (TRUNCATE reports no frame counters)
+2026-12-17T03:22:30Z PocketDb: WAL checkpoint (cap) completed: wal 536976112 -> 0 bytes in 3.937 s (TRUNCATE reports no frame counters)
+2026-12-17T03:22:33Z E4 hand-off: direct=262358 cache=507641 reread=1 | scoresCache: hits=669998 misses=0 | handoffSize=4
+2026-12-17T03:22:44Z PocketDb: WAL checkpoint (cap) completed: wal 538368672 -> 0 bytes in 2.787 s (TRUNCATE reports no frame counters)
+2026-12-17T03:22:59Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 3.083 s (TRUNCATE reports no frame counters)
+2026-12-17T03:23:12Z PocketDb: WAL checkpoint (cap) completed: wal 537013192 -> 0 bytes in 3.736 s (TRUNCATE reports no frame counters)
+2026-12-17T03:23:22Z E4 hand-off: direct=263043 cache=511956 reread=1 | scoresCache: hits=674998 misses=0 | handoffSize=8
+2026-12-17T03:23:30Z PocketDb: WAL checkpoint (cap) completed: wal 537210952 -> 0 bytes in 4.303 s (TRUNCATE reports no frame counters)
+2026-12-17T03:23:45Z PocketDb: WAL checkpoint (cap) completed: wal 537227432 -> 0 bytes in 3.101 s (TRUNCATE reports no frame counters)
+2026-12-17T03:24:01Z PocketDb: WAL checkpoint (cap) completed: wal 536910192 -> 0 bytes in 3.411 s (TRUNCATE reports no frame counters)
+2026-12-17T03:24:19Z PocketDb: WAL checkpoint (cap) completed: wal 537363392 -> 0 bytes in 4.134 s (TRUNCATE reports no frame counters)
+2026-12-17T03:24:30Z E4 hand-off: direct=264949 cache=515050 reread=1 | scoresCache: hits=679998 misses=0 | handoffSize=5
+2026-12-17T03:24:30Z PrevBlock cache at height 780000: 680000 hits, 0 misses
+2026-12-17T03:24:44Z PocketDb: WAL checkpoint (cap) completed: wal 537058512 -> 0 bytes in 3.081 s (TRUNCATE reports no frame counters)
+2026-12-17T03:25:00Z PocketDb: WAL checkpoint (cap) completed: wal 536947272 -> 0 bytes in 4.086 s (TRUNCATE reports no frame counters)
+2026-12-17T03:25:16Z PocketDb: WAL checkpoint (cap) completed: wal 538582912 -> 0 bytes in 3.244 s (TRUNCATE reports no frame counters)
+2026-12-17T03:25:30Z E4 hand-off: direct=265813 cache=519186 reread=1 | scoresCache: hits=684998 misses=0 | handoffSize=5
+2026-12-17T03:25:35Z PocketDb: WAL checkpoint (cap) completed: wal 536939032 -> 0 bytes in 3.816 s (TRUNCATE reports no frame counters)
+2026-12-17T03:25:50Z PocketDb: WAL checkpoint (cap) completed: wal 537470512 -> 0 bytes in 3.901 s (TRUNCATE reports no frame counters)
+2026-12-17T03:26:06Z PocketDb: WAL checkpoint (cap) completed: wal 537260392 -> 0 bytes in 4.592 s (TRUNCATE reports no frame counters)
+2026-12-17T03:26:31Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 4.234 s (TRUNCATE reports no frame counters)
+2026-12-17T03:26:39Z E4 hand-off: direct=266406 cache=523593 reread=1 | scoresCache: hits=689998 misses=0 | handoffSize=7
+2026-12-17T03:26:46Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 3.312 s (TRUNCATE reports no frame counters)
+2026-12-17T03:27:01Z PocketDb: WAL checkpoint (cap) completed: wal 537903112 -> 0 bytes in 3.119 s (TRUNCATE reports no frame counters)
+2026-12-17T03:27:16Z PocketDb: WAL checkpoint (cap) completed: wal 536914312 -> 0 bytes in 3.545 s (TRUNCATE reports no frame counters)
+2026-12-17T03:27:33Z PocketDb: WAL checkpoint (cap) completed: wal 537070872 -> 0 bytes in 2.079 s (TRUNCATE reports no frame counters)
+2026-12-17T03:27:35Z E4 hand-off: direct=267776 cache=527223 reread=1 | scoresCache: hits=694998 misses=0 | handoffSize=0
+2026-12-17T03:27:53Z PocketDb: WAL checkpoint (cap) completed: wal 543135512 -> 0 bytes in 3.282 s (TRUNCATE reports no frame counters)
+2026-12-17T03:28:06Z PocketDb: WAL checkpoint (cap) completed: wal 537614712 -> 0 bytes in 2.415 s (TRUNCATE reports no frame counters)
+2026-12-17T03:28:20Z PocketDb: WAL checkpoint (cap) completed: wal 537882512 -> 0 bytes in 2.394 s (TRUNCATE reports no frame counters)
+2026-12-17T03:28:30Z E4 hand-off: direct=268455 cache=531544 reread=1 | scoresCache: hits=699998 misses=0 | handoffSize=0
+2026-12-17T03:28:30Z PrevBlock cache at height 800000: 700000 hits, 0 misses
+2026-12-17T03:28:35Z PocketDb: WAL checkpoint (cap) completed: wal 537087352 -> 0 bytes in 2.224 s (TRUNCATE reports no frame counters)
+2026-12-17T03:29:04Z PocketDb: WAL checkpoint (cap) completed: wal 536992592 -> 0 bytes in 16.745 s (TRUNCATE reports no frame counters)
+2026-12-17T03:29:17Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.153 s (TRUNCATE reports no frame counters)
+2026-12-17T03:29:32Z PocketDb: WAL checkpoint (cap) completed: wal 536951392 -> 0 bytes in 2.496 s (TRUNCATE reports no frame counters)
+2026-12-17T03:29:36Z E4 hand-off: direct=269278 cache=535721 reread=1 | scoresCache: hits=704998 misses=0 | handoffSize=8
+2026-12-17T03:29:46Z PocketDb: WAL checkpoint (cap) completed: wal 537000832 -> 0 bytes in 2.114 s (TRUNCATE reports no frame counters)
+2026-12-17T03:30:04Z PocketDb: WAL checkpoint (cap) completed: wal 536918432 -> 0 bytes in 3.242 s (TRUNCATE reports no frame counters)
+2026-12-17T03:30:18Z PocketDb: WAL checkpoint (cap) completed: wal 537754792 -> 0 bytes in 2.209 s (TRUNCATE reports no frame counters)
+2026-12-17T03:30:30Z E4 hand-off: direct=270009 cache=539990 reread=1 | scoresCache: hits=709998 misses=0 | handoffSize=7
+2026-12-17T03:30:35Z PocketDb: WAL checkpoint (cap) completed: wal 537775392 -> 0 bytes in 2.288 s (TRUNCATE reports no frame counters)
+2026-12-17T03:30:48Z PocketDb: WAL checkpoint (cap) completed: wal 536889592 -> 0 bytes in 2.275 s (TRUNCATE reports no frame counters)
+2026-12-17T03:31:06Z PocketDb: WAL checkpoint (cap) completed: wal 537017312 -> 0 bytes in 3.576 s (TRUNCATE reports no frame counters)
+2026-12-17T03:31:33Z PocketDb: WAL checkpoint (cap) completed: wal 537742432 -> 0 bytes in 15.370 s (TRUNCATE reports no frame counters)
+2026-12-17T03:31:35Z E4 hand-off: direct=271197 cache=543802 reread=1 | scoresCache: hits=714998 misses=0 | handoffSize=158
+2026-12-17T03:31:48Z PocketDb: WAL checkpoint (cap) completed: wal 584417912 -> 0 bytes in 2.640 s (TRUNCATE reports no frame counters)
+2026-12-17T03:32:03Z PocketDb: WAL checkpoint (cap) completed: wal 536976112 -> 0 bytes in 2.767 s (TRUNCATE reports no frame counters)
+2026-12-17T03:32:20Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 4.650 s (TRUNCATE reports no frame counters)
+2026-12-17T03:32:30Z E4 hand-off: direct=271787 cache=548212 reread=1 | scoresCache: hits=719998 misses=0 | handoffSize=8
+2026-12-17T03:32:30Z PrevBlock cache at height 820000: 720000 hits, 0 misses
+2026-12-17T03:32:50Z PocketDb: WAL checkpoint (cap) completed: wal 537107952 -> 0 bytes in 12.183 s (TRUNCATE reports no frame counters)
+2026-12-17T03:33:01Z PocketDb: WAL checkpoint (cap) completed: wal 537116192 -> 0 bytes in 2.591 s (TRUNCATE reports no frame counters)
+2026-12-17T03:33:16Z PocketDb: WAL checkpoint (cap) completed: wal 537054392 -> 0 bytes in 2.232 s (TRUNCATE reports no frame counters)
+2026-12-17T03:33:39Z PocketDb: WAL checkpoint (cap) completed: wal 536906072 -> 0 bytes in 11.829 s (TRUNCATE reports no frame counters)
+2026-12-17T03:33:39Z E4 hand-off: direct=272666 cache=552333 reread=1 | scoresCache: hits=724998 misses=0 | handoffSize=8
+2026-12-17T03:33:51Z PocketDb: WAL checkpoint (cap) completed: wal 537338672 -> 0 bytes in 2.741 s (TRUNCATE reports no frame counters)
+2026-12-17T03:34:13Z PocketDb: WAL checkpoint (cap) completed: wal 536996712 -> 0 bytes in 2.465 s (TRUNCATE reports no frame counters)
+2026-12-17T03:34:27Z PocketDb: WAL checkpoint (cap) completed: wal 536922552 -> 0 bytes in 2.231 s (TRUNCATE reports no frame counters)
+2026-12-17T03:34:35Z E4 hand-off: direct=273320 cache=556679 reread=1 | scoresCache: hits=729998 misses=0 | handoffSize=5
+2026-12-17T03:34:41Z PocketDb: WAL checkpoint (cap) completed: wal 537132672 -> 0 bytes in 2.261 s (TRUNCATE reports no frame counters)
+2026-12-17T03:34:55Z PocketDb: WAL checkpoint (cap) completed: wal 536893712 -> 0 bytes in 2.351 s (TRUNCATE reports no frame counters)
+2026-12-17T03:35:15Z PocketDb: WAL checkpoint (cap) completed: wal 537342792 -> 0 bytes in 7.162 s (TRUNCATE reports no frame counters)
+2026-12-17T03:35:31Z PocketDb: WAL checkpoint (cap) completed: wal 536984352 -> 0 bytes in 3.143 s (TRUNCATE reports no frame counters)
+2026-12-17T03:35:31Z E4 hand-off: direct=274078 cache=560921 reread=1 | scoresCache: hits=734998 misses=0 | handoffSize=1
+2026-12-17T03:35:45Z PocketDb: WAL checkpoint (cap) completed: wal 538376912 -> 0 bytes in 2.452 s (TRUNCATE reports no frame counters)
+2026-12-17T03:35:58Z PocketDb: WAL checkpoint (cap) completed: wal 537379872 -> 0 bytes in 2.255 s (TRUNCATE reports no frame counters)
+2026-12-17T03:36:15Z PocketDb: WAL checkpoint (cap) completed: wal 537561152 -> 0 bytes in 3.463 s (TRUNCATE reports no frame counters)
+2026-12-17T03:36:25Z E4 hand-off: direct=274439 cache=565560 reread=1 | scoresCache: hits=739998 misses=0 | handoffSize=9
+2026-12-17T03:36:25Z PrevBlock cache at height 840000: 740000 hits, 0 misses
+2026-12-17T03:36:29Z PocketDb: WAL checkpoint (cap) completed: wal 537725952 -> 0 bytes in 2.209 s (TRUNCATE reports no frame counters)
+2026-12-17T03:36:44Z PocketDb: WAL checkpoint (cap) completed: wal 536930792 -> 0 bytes in 2.382 s (TRUNCATE reports no frame counters)
+2026-12-17T03:37:05Z PocketDb: WAL checkpoint (cap) completed: wal 536881352 -> 0 bytes in 5.487 s (TRUNCATE reports no frame counters)
+2026-12-17T03:37:23Z PocketDb: WAL checkpoint (cap) completed: wal 537029672 -> 0 bytes in 3.857 s (TRUNCATE reports no frame counters)
+2026-12-17T03:37:29Z E4 hand-off: direct=275473 cache=569526 reread=1 | scoresCache: hits=744998 misses=0 | handoffSize=0
+2026-12-17T03:37:38Z PocketDb: WAL checkpoint (cap) completed: wal 536873112 -> 0 bytes in 2.237 s (TRUNCATE reports no frame counters)
+2026-12-17T03:37:56Z PocketDb: WAL checkpoint (cap) completed: wal 537618832 -> 0 bytes in 2.751 s (TRUNCATE reports no frame counters)
+2026-12-17T03:38:13Z PocketDb: WAL checkpoint (cap) completed: wal 537367512 -> 0 bytes in 4.524 s (TRUNCATE reports no frame counters)
+2026-12-17T03:38:16Z tor: Thread interrupt
+2026-12-17T03:38:16Z Shutdown: In progress...
+2026-12-17T03:38:16Z addcon thread exit
+2026-12-17T03:38:16Z opencon thread exit
+2026-12-17T03:38:16Z torcontrol thread exit
+2026-12-17T03:38:16Z msghand thread exit
+2026-12-17T03:38:16Z net thread exit
+2026-12-17T03:38:17Z Staker worker thread stopped for "[default wallet]"
+2026-12-17T03:38:24Z WebPostProcessor: thread worker exit
+2026-12-17T03:38:24Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat started
+2026-12-17T03:38:24Z DumpAnchors: Flush 2 outbound block-relay-only peer addresses to anchors.dat completed (0.04s)
+2026-12-17T03:38:24Z scheduler thread exit
+2026-12-17T03:38:24Z Writing 0 unbroadcast transactions to disk.
+2026-12-17T03:38:24Z Dumped mempool: 3e-06s to copy, 0.057933s to dump
+2026-12-17T03:38:26Z FlushStateToDisk: write coins cache to disk (2626318 coins, 387686kB) started
+2026-12-17T03:38:32Z FlushStateToDisk: write coins cache to disk (2626318 coins, 387686kB) completed (5.68s)
+2026-12-17T03:38:32Z FlushStateToDisk: write coins cache to disk (0 coins, 23509kB) started
+2026-12-17T03:38:32Z FlushStateToDisk: write coins cache to disk (0 coins, 23509kB) completed (0.16s)
+2026-12-17T03:38:34Z PocketDb: WAL checkpoint (close) completed: wal 73410192 -> 0 bytes in 0.343 s (TRUNCATE reports no frame counters)
+2026-12-17T03:38:34Z PocketDb: WAL checkpoint stats (/root/.pocketcoin-test/pocketdb): cap attempts=607 busy=0 skipped=0 deferred=93129 boundary=607, preflush cycles=0 copied=0 frames
+2026-12-17T03:38:34Z Shutdown: done
